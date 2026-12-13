@@ -1,0 +1,16 @@
+{
+  "name": "memflayer",
+  "owner": {
+    "name": "memflayer contributors"
+  },
+  "metadata": {
+    "description": "memflayer, one memory every coding agent shares"
+  },
+  "plugins": [
+    {
+      "name": "memflayer",
+      "source": "./",
+      "description": "One memory every coding agent shares: project Facts, confirmed Skills and a relay of each other's work, in plain files, for Claude Code, Codex, Cursor and Antigravity."
+    }
+  ]
+}

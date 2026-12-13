@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.6.0 (unreleased)
+
+The first release as **memflayer**. Before this the project was called AgentRoot, and AgentZero before that.
+
+### Added
+
+- **memflayer is a plugin** for Claude Code, Codex and Cursor, with an Agent Plugins manifest beside theirs. It brings one skill, `setup-memflayer`: it asks what the workspace is for, makes the folder a workspace for the agent it runs in, and brings a folder already set up up to date.
+- **`memflayer setup [folder] --harness <name> [--goal "…"]`** runs `init` for a new folder and `materialize` for a workspace, so the caller need not know which one fits.
+
+### Changed
+
+- **The command is `memflayer`, and the launcher is `./mem`** (`mem.cmd` on Windows). Every command a workspace runs is now `./mem memory …`, `./mem knowledge …`, `./mem skills …`.
+- **The generated blocks are marked `memflayer:start` and `memflayer:end`**, a copy made aside ends in `.before-memflayer`, and the hook sets `MEMFLAYER_HARNESS`.
+
+### Upgrading a workspace from AgentRoot
+
+Run `memflayer materialize <folder> --harness <name>`, or `setup-memflayer` in the folder. It upgrades in place:
+
+- a block between the old `agentroot:start` and `agentroot:end` markers is rewritten between the new ones;
+- the version stamp written under the old key is read;
+- `./a0` and `a0.cmd`, where present, are left as short scripts that pass on to `./mem`, so a session started before the upgrade still runs;
+- an Antigravity hook spec named `agentroot` is folded into the one named `memflayer`.

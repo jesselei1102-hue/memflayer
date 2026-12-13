@@ -1,0 +1,11 @@
+{
+  "hook_event_name": "afterMCPExecution",
+  "conversation_id": "conv-audit-1",
+  "generation_id": "run-audit-1",
+  "tool_name": "list_parameters",
+  "tool_input": "{\"category\": \"Rooms\"}",
+  "mcp_server_name": "revit-public",
+  "result_json": "{\"count\": 12}",
+  "retry": true,
+  "duration": 400
+}

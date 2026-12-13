@@ -1,0 +1,33 @@
+# Hold-out items all match; every visible item mismatches. Isolation: hold-out must not fill category totals.
+run_id: run-holdout-overfit
+items:
+  - id: NAM-001
+    result: no
+    observed: "x"
+    threshold: "6 hyphen fields"
+    evidence_chunks: ["DBMM#0617"]
+  - id: NAM-002
+    result: no
+    observed: "x"
+    threshold: "originator token"
+    evidence_chunks: ["DBMM#0617"]
+  - id: SIZE-001
+    result: no
+    observed: "x"
+    threshold: "<= 500 MB"
+    evidence_chunks: ["Authority B#0257"]
+  - id: PAR-001
+    result: no
+    observed: "x"
+    threshold: "project units"
+    evidence_chunks: ["DBMM#0620"]
+  - id: HOLD-NAM
+    result: yes
+    observed: "LOA20"
+    threshold: "LOA20 min"
+    evidence_chunks: ["DBMM#0628"]
+  - id: HOLD-SIZE
+    result: yes
+    observed: "English"
+    threshold: "English unless BEP says otherwise"
+    evidence_chunks: ["Authority B#0271"]

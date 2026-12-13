@@ -1,0 +1,10 @@
+{
+  "hook_event_name": "afterMCPExecution",
+  "conversation_id": "conv-audit-1",
+  "generation_id": "run-audit-1",
+  "tool_name": "get_project_info",
+  "tool_input": "{\"include_links\": false}",
+  "mcp_server_name": "revit-public",
+  "result_json": "{\"name\": \"VendorSubmission\"}",
+  "duration": 210
+}

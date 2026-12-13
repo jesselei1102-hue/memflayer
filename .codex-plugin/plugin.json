@@ -1,0 +1,30 @@
+{
+  "name": "memflayer",
+  "version": "0.6.0",
+  "description": "One memory every coding agent shares: project Facts, confirmed Skills and a relay of each other's work, in plain files, for Claude Code, Codex, Cursor and Antigravity.",
+  "author": {
+    "name": "memflayer contributors"
+  },
+  "homepage": "https://github.com/jesselei1102-hue/memflayer",
+  "repository": "https://github.com/jesselei1102-hue/memflayer",
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "relay",
+    "skills",
+    "cross-agent",
+    "claude-code",
+    "codex",
+    "cursor"
+  ],
+  "skills": "./plugin/skills/",
+  "interface": {
+    "displayName": "memflayer",
+    "shortDescription": "One memory every coding agent shares",
+    "category": "Developer Tools",
+    "developerName": "memflayer contributors",
+    "defaultPrompt": [
+      "Set up memflayer in this folder."
+    ]
+  }
+}

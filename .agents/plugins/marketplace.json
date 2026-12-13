@@ -1,0 +1,19 @@
+{
+  "name": "memflayer",
+  "interface": {
+    "displayName": "memflayer"
+  },
+  "plugins": [
+    {
+      "name": "memflayer",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

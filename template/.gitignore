@@ -1,0 +1,5 @@
+memory/traces/*
+!memory/traces/.gitkeep
+# The Journal holds conversation text: local only.
+memory/journal/
+__pycache__/

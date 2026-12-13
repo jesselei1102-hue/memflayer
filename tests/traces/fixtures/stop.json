@@ -1,0 +1,12 @@
+{
+  "hook_event_name": "stop",
+  "conversation_id": "conv-audit-1",
+  "generation_id": "run-audit-1",
+  "status": "completed",
+  "loop_count": 0,
+  "timestamp": "2026-09-15T09:31:00+00:00",
+  "prompt": "Run single_model_parameters_only on the sample model.",
+  "connected_mcps": ["revit-public"],
+  "loaded_skill_ids": ["skill-params-v1"],
+  "loaded_memory_ids": ["mem-001"]
+}

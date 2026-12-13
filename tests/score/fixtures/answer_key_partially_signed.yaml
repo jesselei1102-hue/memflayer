@@ -1,0 +1,15 @@
+# One unsigned item among otherwise signed rows is not a signed Answer key.
+model: fixtures/sample.rvt
+items:
+  - id: NAM-001
+    category: naming
+    hold_out: false
+    observed: "PROJ-AR-0001"
+    result: yes
+    signed_off: true
+  - id: HOLD-NAM
+    category: naming
+    hold_out: true
+    observed: "LOA20"
+    result: yes
+    signed_off: false

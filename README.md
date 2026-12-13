@@ -1,0 +1,164 @@
+# memflayer
+
+**English** | [简体中文](./README.zh-CN.md)
+
+[![checks](https://github.com/jesselei1102-hue/memflayer/actions/workflows/checks.yml/badge.svg)](https://github.com/jesselei1102-hue/memflayer/actions/workflows/checks.yml)
+
+MIT · Works with Cursor, Codex, Claude Code, and Antigravity
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.gif">
+    <img src="docs/assets/hero-light.gif" width="560" alt="A hub with eight tiles around it: one memory, shared by every agent you open">
+  </picture>
+</p>
+
+memflayer makes an AI assistant **remember your project** and **reuse ways of working you approved** — without building a new agent product.
+
+You keep using the chat tool you already have. memflayer is a folder of conventions plus a thin adapter: open the folder, talk in plain language, correct facts when something is wrong, and say yes or no when the assistant offers something to keep.
+
+Switch tools in the middle of a task: when Codex runs out of quota, open Claude Code, Cursor, or Antigravity in the same folder and say "continue". The next agent sees what the last one asked, did and left, and picks up from there.
+
+## What it looks like
+
+See this quick demo for cross agent memory sharing
+
+https://github.com/user-attachments/assets/adffe4c3-cd0a-43a0-8c3e-73c85ab06bfc
+
+## Quick start
+
+Requires Python 3.11+ with PyYAML (`python3 -m pip install pyyaml`).
+
+**As a plugin.** Add it to your agent, open the folder you want to work in, and run the setup skill there:
+
+```text
+Claude Code   /plugin marketplace add jesselei1102-hue/memflayer
+              /plugin install memflayer@memflayer
+Codex         codex plugin marketplace add jesselei1102-hue/memflayer
+              codex plugin add memflayer@memflayer
+Cursor        add the plugin from this repository's URL
+```
+
+Then, in the folder: `/setup-memflayer` (or ask "set up memflayer here"). It asks what the workspace is for, writes your answer into `Goal.md`, and wires the hooks for the agent you run it in. Run it again in another agent to wire that one too. Then start a new session, so the hooks load.
+
+**As a command.** The same setup without a plugin (`pipx install` works the same as `uv tool install`):
+
+```bash
+uv tool install git+https://github.com/jesselei1102-hue/memflayer
+memflayer setup ~/my-workspace --harness claude --goal "what it is for"
+```
+
+`--harness` is `claude`, `codex`, `cursor`, or `antigravity`. Codex, Cursor, and Antigravity read the generated `AGENTS.md`; Claude Code reads it through `CLAUDE.md`. `setup` makes a new folder a workspace (`memflayer init`) and brings one already set up up to date (`memflayer materialize`). Every run ends with a **preflight** that checks the workspace can actually run, and names the command for anything missing (`memflayer preflight <dir>` anytime).
+
+To refresh a workspace for every harness after an upgrade: `memflayer materialize <dir> --harness all`.
+
+Your Goal, Memory, `work/` and learned Skills are never overwritten. Setup also works in a folder that already holds a project: it adds a marked block to your `AGENTS.md`, `CLAUDE.md` and `.gitignore`, keeps your own hooks, and stops without writing anything if another of your files is in the way. A workspace from AgentRoot, this project's earlier name, upgrades in place; see the [CHANGELOG](./CHANGELOG.md).
+
+From a checkout of this repo, `python3 -m pip install -e .` installs the same `memflayer` command; `PYTHONPATH=src python3 -m adapter <command>` runs it without installing. On Windows, use `python` or `py` for `python3`, and `mem.cmd` for `./mem`.
+
+Then open the workspace folder in your tool and start working. Day to day:
+
+1. Give tasks in plain language.
+2. State project facts in plain language ("we use millimetres", "the client is X"). The assistant records them and tells you what it wrote. Say "forget that" to withdraw one.
+3. When something is waiting for your judgment, `./mem memory review` lists it as sentences; `--confirm <id>` or `--reject <id>` answers. The assistant also offers what is waiting at the start and end of a run.
+4. Hand over reference material (standards, regulations, templates) and the assistant declares it so later chats can use it; `./mem knowledge list` shows what it has.
+5. See what procedures already exist: `./mem skills list`.
+6. See what each run did and cost: `./mem traces list` shows recent runs with their tokens (and, for Codex, the share of quota used); `./mem traces chart` draws daily tokens and runs as one HTML page. Both count runs only: plain questions and answers are not in them, so they are not your whole usage.
+7. See what each agent was asked and left: `./mem journal list`, then `./mem journal show <session>`. This is what the next agent picks up from when you say "continue".
+
+`./mem help` lists every command, one line each.
+
+If a session is not being recorded (a hook the harness has not trusted, or one that fails), the hot set warns and the assistant tells you how to fix it.
+
+## Why it exists
+
+Most agent chats forget everything between sessions. Prompt dumps and hand-edited YAML try to fix that, and usually become someone else's maintenance burden.
+
+memflayer separates three things operators actually care about:
+
+| You care about | memflayer stores it as |
+|----------------|------------------------|
+| What's true about *this* project | **Memory** — short one-sentence facts |
+| How we usually do *this kind of* work | **Skills** — procedures, only after you confirm |
+| What the workspace is for | **Goal** — what it is for and the lens to work through it with, asked at setup; not a step-by-step manual |
+
+Nothing becomes a kept procedure without your confirmation. Guesswork stays *proposed* until you accept it.
+
+## Is it for you?
+
+**Yes, if you're an agent operator**: you give work in plain language, judge results, correct project facts, and approve (or reject) reusable procedures. You do **not** need MCP tools or scoring to get value — those are optional upgrades. Collaboration-only use (paste exports, walk a checklist together, draft reports) is a first-class path.
+
+**What it's not:**
+
+- **Not a new agent runtime.** The LLM loop stays in Cursor / Codex / Claude Code / Antigravity.
+- **Not an SDK-first product.** Files and chat are the surface; programmers can dig into `src/`, operators don't have to.
+
+## What's in a workspace
+
+```text
+System.md          # portable operating rules (source of truth)
+Goal.md            # what this workspace is for (asked at setup)
+knowledge.yaml     # optional pointers to docs / indexes
+knowledge/         # reference material the assistant prepared for you (e.g. clauses as YAML)
+skills/builtin/    # Research, Analyze, Brainstorm, Report
+skills/            # procedures you confirmed
+memory/            # Facts, optional graph, episodes, scores, traces, journal (traces and journal stay local)
+work/              # reports and notes you asked to keep
+audit/             # optional Answer key for scored runs
+src/               # the runtime the commands above run; copied by init, not for editing
+AGENTS.md, CLAUDE.md, .agents/, .claude/, .cursor/, .codex/   # generated from System.md for your tool
+OPERATOR.md        # implementer checklist when something breaks
+```
+
+`adapter init` does **not** copy another project's Memory, learned Skills, Scores, or Answer keys.
+
+## How capability stacks
+
+You can climb these without changing products. Missing a level only weakens that level.
+
+| Level | What turns on |
+|-------|----------------|
+| Builtins + `work/` | Research / Analyze / Brainstorm / Report out of the box |
+| Memory | Project facts persist across sessions |
+| Confirmed Skills | Repeatable procedures you explicitly approved |
+| MCP tools | Optional live tools; re-discovered each run |
+| Trace + Score | Optional measurable loop: score each run against an **Answer key** (a signed list of known-correct results) |
+
+## Learning loop (short)
+
+1. **Discover** — Goal, Knowledge, Memory hot set, currently connected tools
+2. **Execute** — matching confirmed Skill, else a builtin
+3. **Remember** — operator-stated facts go active immediately; inferred items stay proposed
+4. **Confirm** — `memory review` is the gate; nothing auto-activates a Skill
+5. **Reuse** — next time, load Memory and the Skill; re-bind tools from what's connected *now*
+
+On measurable (scored) work, a later run that scores lower returns the Skill to proposed.
+
+## Repo layout
+
+| Path | Purpose |
+|------|---------|
+| `template/` | Every file a workspace gets: what `init` copies and `materialize` refreshes |
+| `src/` | `adapter`, `journal`, `knowledge`, `memory`, `skills`, `score`, `traces`; copied to `template/src` by `adapter sync-template` |
+| `plugin/skills/` | The plugin's `setup-memflayer` skill |
+| `plugin.json`, `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.agents/plugins/` | Plugin manifests and marketplaces |
+| `tests/` | Tests |
+
+## Design principles
+
+1. **Convention over runtime** — adapt onto existing harnesses; don't own the agent loop.
+2. **Confirm before keep** — proposed until you say yes; reuse must not quietly degrade.
+3. **Operator-visible files** — flat YAML/Markdown you can audit; no hidden control plane.
+4. **Domain-agnostic core** — first proof ≠ product boundary.
+5. **Tiers degrade independently** — no MCP and no Score still leave builtins + Memory useful.
+
+## Dig deeper
+
+| Doc | When to open it |
+|-----|-----------------|
+| [OPERATOR.md](./template/OPERATOR.md) | Setup / troubleshooting checklist |
+| [CHANGELOG.md](./CHANGELOG.md) | What changed in each release |
+
+## License
+
+MIT — see [LICENSE](./LICENSE).

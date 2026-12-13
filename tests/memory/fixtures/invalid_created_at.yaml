@@ -1,0 +1,7 @@
+id: mem-broken-time
+rule: Created_at is not a timestamp.
+scope: project
+author: human
+status: active
+created_at: not-a-timestamp
+source_run: run-1

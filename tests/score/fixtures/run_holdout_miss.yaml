@@ -1,0 +1,33 @@
+# Visible items all match; hold-out all mismatch.
+run_id: run-holdout-miss
+items:
+  - id: NAM-001
+    result: yes
+    observed: "PROJ-AR-0001"
+    threshold: "6 hyphen fields"
+    evidence_chunks: ["DBMM#0617"]
+  - id: NAM-002
+    result: yes
+    observed: "DDA"
+    threshold: "originator token"
+    evidence_chunks: ["DBMM#0617"]
+  - id: SIZE-001
+    result: yes
+    observed: "420 MB"
+    threshold: "<= 500 MB"
+    evidence_chunks: ["Authority B#0257"]
+  - id: PAR-001
+    result: yes
+    observed: "mm"
+    threshold: "project units"
+    evidence_chunks: ["DBMM#0620"]
+  - id: HOLD-NAM
+    result: no
+    observed: "x"
+    threshold: "LOA20 min"
+    evidence_chunks: ["DBMM#0628"]
+  - id: HOLD-SIZE
+    result: no
+    observed: "x"
+    threshold: "English unless BEP says otherwise"
+    evidence_chunks: ["Authority B#0271"]

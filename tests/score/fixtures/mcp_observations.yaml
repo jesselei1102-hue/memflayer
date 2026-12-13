@@ -1,0 +1,12 @@
+# Fixture standing in for a Revit MCP observation dump (not a signed Answer key).
+model: /operator/models/vendor-submission.rvt
+observations:
+  - id: NAM-001
+    category: naming
+    observed: "PROJ-AR-0001"
+    result: "yes"
+  - id: SIZE-001
+    category: size
+    observed: "420 MB"
+    result: "yes"
+    hold_out: true

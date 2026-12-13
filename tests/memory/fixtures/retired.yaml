@@ -1,0 +1,7 @@
+id: mem-retired
+rule: Use metres for linear dimensions.
+scope: project
+author: human
+status: retired
+created_at: "2026-09-14T10:00:00+00:00"
+source_run: run-0

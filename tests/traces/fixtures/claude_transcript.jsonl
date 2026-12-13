@@ -1,0 +1,7 @@
+{"type": "user", "promptId": "p1", "message": {"role": "user", "content": "hello"}}
+{"type": "assistant", "message": {"id": "m1", "role": "assistant", "usage": {"input_tokens": 10, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 1000, "output_tokens": 20}, "model": "claude-opus-5-5"}}
+{"type": "assistant", "message": {"id": "m1", "role": "assistant", "usage": {"input_tokens": 10, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 1000, "output_tokens": 20}, "model": "claude-opus-5-5"}}
+{"type": "user", "promptId": "p1", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x", "content": "ok"}]}}
+{"type": "assistant", "message": {"id": "m2", "role": "assistant", "usage": {"input_tokens": 5, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 1100, "output_tokens": 30}, "model": "claude-opus-5-5"}}
+{"type": "user", "promptId": "p2", "message": {"role": "user", "content": "hello"}}
+{"type": "assistant", "message": {"id": "m3", "role": "assistant", "usage": {"input_tokens": 1, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 1}, "model": "claude-opus-5-5"}}
