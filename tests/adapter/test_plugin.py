@@ -51,7 +51,7 @@ def test_the_skill_is_named_as_its_folder_and_names_each_harness() -> None:
     front = re.match(r"---\n(.*?)\n---\n", text, re.S)
     assert front is not None
     assert "name: setup-memflayer" in front.group(1).splitlines()
-    for harness in ("claude", "codex", "cursor", "antigravity"):
+    for harness in ("claude", "codex", "cursor", "antigravity", "other"):
         assert f"`{harness}`" in text
 
 
@@ -80,6 +80,27 @@ def test_setup_on_a_workspace_upgrades_it_and_writes_a_goal_only_where_unset(
     goal = (folder / "Goal.md").read_text(encoding="utf-8")
     assert "Ship the app" in goal and "Something else" not in goal
     assert (folder / ".claude" / "settings.json").is_file()
+
+
+def test_setup_for_another_agent_writes_the_rules_and_no_hooks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "project"
+    assert main(["setup", str(folder), "--harness", "other", "--goal", "Learn GDA"]) == 0
+    out = capsys.readouterr().out
+    assert "rules only" in out and "fail" not in out
+    assert "# System" in (folder / "AGENTS.md").read_text(encoding="utf-8")
+    hooked = (".claude", ".codex", ".cursor", ".agents/hooks.json", "CLAUDE.md")
+    assert not [name for name in hooked if (folder / name).exists()]
+    assert main(["preflight", str(folder), "--strict"]) == 0
+
+
+def test_another_agent_added_to_a_hooked_workspace_keeps_its_hooks(tmp_path: Path) -> None:
+    folder = tmp_path / "project"
+    assert main(["init", str(folder), "--harness", "codex", "--goal", ""]) == 0
+    hooks = (folder / ".codex" / "hooks.json").read_bytes()
+    assert main(["setup", str(folder), "--harness", "other"]) == 0
+    assert (folder / ".codex" / "hooks.json").read_bytes() == hooks
 
 
 def test_the_skill_script_runs_setup_from_the_plugin_copy(tmp_path: Path) -> None:

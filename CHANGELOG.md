@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.6.0 (unreleased)
+## 0.6.1
+
+### Added
+
+- **Any other agent, rules only: `--harness other`.** It writes `AGENTS.md` and no hooks, so an agent memflayer has no hook adapter for still gets the Goal, Memory and Skills; its sessions are not recorded. The setup skill uses it in any agent but the four, and the `npx memflayer` list ends with it.
+
+## 0.6.0
 
 The first release as **memflayer**. Before this the project was called AgentRoot, and AgentZero before that.
 

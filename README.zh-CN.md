@@ -48,9 +48,9 @@ memflayer 让 AI 助手**记住你的项目**，并**复用你认可过的工作
 npx memflayer
 ```
 
-它会列出 memflayer 支持的 agent（Claude Code、Codex、Cursor、Antigravity），本机已装的会预先勾上。勾选你要在这里打开的，说明这个工作区是用来做什么的，它就为每一个设置好这个文件夹。然后在每个 agent 里开一个新会话，让钩子生效。之后再运行一次，可以加一个 agent，或者把文件夹更新到最新。
+它会列出 memflayer 支持的 agent（Claude Code、Codex、Cursor、Antigravity），本机已装的会预先勾上；最后一项是其他读 `AGENTS.md` 的 agent。勾选你要在这里打开的，说明这个工作区是用来做什么的，它就为每一个设置好这个文件夹。然后在每个 agent 里开一个新会话，让钩子生效。之后再运行一次，可以加一个 agent，或者把文件夹更新到最新。
 
-**作为 skill。** `npx skills add jesselei1102-hue/memflayer` 会把 `setup-memflayer` skill 装进你选的 agent；然后在文件夹里运行 `/setup-memflayer`。只有 Claude Code、Codex、Cursor 和 Antigravity 能运行 memflayer 的钩子，所以请在这四个里选。这个 skill 用 `npx` 获取运行时，所以需要 Node.js。
+**作为 skill。** `npx skills add jesselei1102-hue/memflayer` 会把 `setup-memflayer` skill 装进你选的 agent；然后在文件夹里运行 `/setup-memflayer`。任何 agent 都可以。在 Claude Code、Codex、Cursor 和 Antigravity 里，memflayer 还会用钩子记录每个会话，下一个 agent 可以接着做。其他 agent 只拿到规则：Goal、Memory 和 Skills 通过 `AGENTS.md` 生效，但它的会话不会被记录。这个 skill 用 `npx` 获取运行时，所以需要 Node.js。
 
 **作为插件。** 把它加到你的 agent 里，打开要工作的文件夹，在那里运行 setup skill：
 
@@ -71,7 +71,7 @@ uv tool install git+https://github.com/jesselei1102-hue/memflayer
 memflayer setup ~/my-workspace --harness claude --goal "它是用来做什么的"
 ```
 
-`--harness` 可选 `claude`、`codex`、`cursor`、`antigravity`。Codex、Cursor 和 Antigravity 读生成的 `AGENTS.md`；Claude Code 通过 `CLAUDE.md` 读取同一份。`setup` 会把新文件夹变成工作区（`memflayer init`），已经设置过的就更新到最新（`memflayer materialize`）。每次结束时都会跑一遍 **preflight**，确认这个工作区真的能运行，缺什么会给出要运行的命令（随时可以用 `memflayer preflight <目录>` 再检查）。
+`--harness` 可选 `claude`、`codex`、`cursor`、`antigravity` 或 `other`（其他读 `AGENTS.md` 的 agent：只有规则，会话不记录）。Codex、Cursor 和 Antigravity 读生成的 `AGENTS.md`；Claude Code 通过 `CLAUDE.md` 读取同一份。`setup` 会把新文件夹变成工作区（`memflayer init`），已经设置过的就更新到最新（`memflayer materialize`）。每次结束时都会跑一遍 **preflight**，确认这个工作区真的能运行，缺什么会给出要运行的命令（随时可以用 `memflayer preflight <目录>` 再检查）。
 
 升级之后，要为所有工具刷新一个工作区：`memflayer materialize <目录> --harness all`。
 

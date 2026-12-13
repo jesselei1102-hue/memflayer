@@ -20,7 +20,7 @@ from adapter.cursor import materialize_cursor
 from adapter.framework import FRAMEWORK_ROOT
 from adapter.goal import GOAL, ROLE, migrate_role, write_goal
 from adapter.goal import is_set as goal_is_set
-from adapter.init import init_workspace
+from adapter.init import HOOKED, RULES_ONLY, init_workspace
 from adapter.operator_files import BLOCK_FILES, RefusedError, harness_problems, path_problem
 from adapter.preflight import run_preflight
 from adapter.vendor import (
@@ -37,6 +37,10 @@ from adapter.vendor import (
 )
 from traces.backfill import backfill_usage
 
+_RULES_ONLY_HELP = (
+    f"{RULES_ONLY}: any other agent that reads AGENTS.md, rules only, sessions not recorded"
+)
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="memflayer")
@@ -46,9 +50,9 @@ def main(argv: list[str] | None = None) -> int:
     init_p.add_argument("dest", type=Path)
     init_p.add_argument(
         "--harness",
-        choices=("cursor", "codex", "claude", "antigravity"),
+        choices=(*HOOKED, RULES_ONLY),
         default="cursor",
-        help="which harness adapter to materialize (default: cursor)",
+        help=f"which harness adapter to materialize (default: cursor); {_RULES_ONLY_HELP}",
     )
     init_p.add_argument(
         "--goal",
@@ -62,9 +66,9 @@ def main(argv: list[str] | None = None) -> int:
     mat.add_argument("workspace", nargs="?", type=Path, default=Path("."))
     mat.add_argument(
         "--harness",
-        choices=("cursor", "codex", "claude", "antigravity", "all"),
+        choices=(*HOOKED, RULES_ONLY, "all"),
         default="cursor",
-        help="which harness adapter to run (default: cursor)",
+        help=f"which harness adapter to run (default: cursor); {_RULES_ONLY_HELP}",
     )
     mat.add_argument(
         "--force",
@@ -79,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     setup.add_argument("workspace", nargs="?", type=Path, default=Path("."))
     setup.add_argument(
-        "--harness", choices=("cursor", "codex", "claude", "antigravity"), required=True
+        "--harness", choices=(*HOOKED, RULES_ONLY), required=True, help=_RULES_ONLY_HELP
     )
     setup.add_argument("--goal", help="what this workspace is for, written into Goal.md")
 
@@ -160,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"to refresh it: memflayer materialize {args.dest} --harness {args.harness}",
             )
             return 1
+        if args.harness == RULES_ONLY:
+            _say_rules_only()
         added = [name for name in existing if (args.dest / name).read_bytes() != before[name]]
         if added:
             names = ", ".join(added)
@@ -180,9 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if report.failed else 0
 
     workspace = args.workspace.resolve()
-    harnesses = (
-        ("cursor", "codex", "claude", "antigravity") if args.harness == "all" else (args.harness,)
-    )
+    harnesses = HOOKED if args.harness == "all" else (args.harness,)
     if not _is_workspace(workspace):
         _say_refused(
             f"materialize {workspace}",
@@ -226,10 +230,20 @@ def main(argv: list[str] | None = None) -> int:
         materialize_claude(workspace)
     if "antigravity" in harnesses:
         materialize_antigravity(workspace)
+    if RULES_ONLY in harnesses:
+        write_agents_md(workspace)
+        _say_rules_only()
     _refresh_instructions(workspace)
     report = run_preflight(workspace, framework_root=FRAMEWORK_ROOT, strict=args.strict)
     sys.stdout.write(report.render())
     return 1 if report.failed else 0
+
+
+def _say_rules_only() -> None:
+    sys.stdout.write(
+        "rules only: an agent that reads AGENTS.md gets the Goal, Memory and Skills; "
+        "its sessions are not recorded, so no Trace, Journal or relay comes from it\n"
+    )
 
 
 def _is_workspace(folder: Path) -> bool:

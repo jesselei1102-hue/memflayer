@@ -35,9 +35,9 @@ Requires Python 3.11+ with PyYAML (`python3 -m pip install pyyaml`).
 npx memflayer
 ```
 
-It lists the agents memflayer supports (Claude Code, Codex, Cursor, Antigravity), with the ones on this machine already ticked. Tick the ones you will open here, say what the workspace is for, and it sets the folder up for each. Then start a new session in each agent, so the hooks load. Run it again to add an agent or bring the folder up to date.
+It lists the agents memflayer supports (Claude Code, Codex, Cursor, Antigravity), with the ones on this machine already ticked, and a last entry for any other agent that reads `AGENTS.md`. Tick the ones you will open here, say what the workspace is for, and it sets the folder up for each. Then start a new session in each agent, so the hooks load. Run it again to add an agent or bring the folder up to date.
 
-**As a skill.** `npx skills add jesselei1102-hue/memflayer` installs the `setup-memflayer` skill into the agents you pick; then run `/setup-memflayer` in the folder. Only Claude Code, Codex, Cursor and Antigravity can run memflayer's hooks, so pick among those. The skill fetches the runtime with `npx`, so it needs Node.js.
+**As a skill.** `npx skills add jesselei1102-hue/memflayer` installs the `setup-memflayer` skill into the agents you pick; then run `/setup-memflayer` in the folder. Any agent works. In Claude Code, Codex, Cursor and Antigravity, memflayer also records each session through hooks, so the next agent can continue from it. Any other agent gets the rules only: the Goal, Memory and Skills work through `AGENTS.md`, but its sessions are not recorded. The skill fetches the runtime with `npx`, so it needs Node.js.
 
 **As a plugin.** Add it to your agent, open the folder you want to work in, and run the setup skill there:
 
@@ -58,7 +58,7 @@ uv tool install git+https://github.com/jesselei1102-hue/memflayer
 memflayer setup ~/my-workspace --harness claude --goal "what it is for"
 ```
 
-`--harness` is `claude`, `codex`, `cursor`, or `antigravity`. Codex, Cursor, and Antigravity read the generated `AGENTS.md`; Claude Code reads it through `CLAUDE.md`. `setup` makes a new folder a workspace (`memflayer init`) and brings one already set up up to date (`memflayer materialize`). Every run ends with a **preflight** that checks the workspace can actually run, and names the command for anything missing (`memflayer preflight <dir>` anytime).
+`--harness` is `claude`, `codex`, `cursor`, `antigravity`, or `other` (any other agent that reads `AGENTS.md`: rules only, sessions not recorded). Codex, Cursor, and Antigravity read the generated `AGENTS.md`; Claude Code reads it through `CLAUDE.md`. `setup` makes a new folder a workspace (`memflayer init`) and brings one already set up up to date (`memflayer materialize`). Every run ends with a **preflight** that checks the workspace can actually run, and names the command for anything missing (`memflayer preflight <dir>` anytime).
 
 To refresh a workspace for every harness after an upgrade: `memflayer materialize <dir> --harness all`.
 

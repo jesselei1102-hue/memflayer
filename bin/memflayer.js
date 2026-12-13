@@ -24,6 +24,8 @@ const HARNESSES = [
   { id: "codex", name: "Codex", home: [".codex"] },
   { id: "cursor", name: "Cursor", home: [".cursor"] },
   { id: "antigravity", name: "Antigravity", home: [".gemini", "antigravity"] },
+  // Any agent without a hook adapter: AGENTS.md only, so its sessions are not recorded.
+  { id: "other", name: "Another agent that reads AGENTS.md", rulesOnly: true },
 ];
 
 function candidates() {
@@ -96,6 +98,7 @@ function runAdapter(python, args) {
 }
 
 function present(harness) {
+  if (!harness.home) return false;
   return fs.existsSync(path.join(os.homedir(), ...harness.home));
 }
 
@@ -119,7 +122,11 @@ function pick(items) {
       if (!first) out.write(`\x1b[${items.length}A`);
       items.forEach((item, i) => {
         const mark = item.on ? "[x]" : "[ ]";
-        const note = item.found ? "" : "  (not found on this machine)";
+        const note = item.rulesOnly
+          ? "  (rules only: Goal, Memory, Skills; sessions not recorded)"
+          : item.found
+            ? ""
+            : "  (not found on this machine)";
         out.write(`\x1b[2K${i === at ? ">" : " "} ${mark} ${item.name}${note}\n`);
       });
     };
@@ -186,8 +193,11 @@ async function interactive() {
     const status = runAdapter(python, args);
     if (status !== 0) return status;
   }
-  const names = chosen.map((h) => h.name).join(", ");
-  process.stdout.write(`\nDone. Start a new session here in each of: ${names}, so the hooks load.\n`);
+  const names = chosen.filter((h) => !h.rulesOnly).map((h) => h.name);
+  if (chosen.some((h) => h.rulesOnly)) names.push("the other agents");
+  process.stdout.write(
+    `\nDone. Start a new session here in each of: ${names.join(", ")}, so the rules load.\n`
+  );
   return 0;
 }
 
@@ -201,7 +211,7 @@ function main() {
     }
     process.stdout.write(
       "usage: memflayer                       (at a terminal: pick agents, set up this folder)\n" +
-        "       memflayer setup [folder] --harness claude|codex|cursor|antigravity [--goal ...]\n" +
+        "       memflayer setup [folder] --harness claude|codex|cursor|antigravity|other [--goal ...]\n" +
         "       memflayer --help                (every command)\n"
     );
     process.exit(2);
