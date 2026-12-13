@@ -19,9 +19,9 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         python-version: ["3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -58,4 +58,15 @@ jobs:
           cd "${RUNNER_TEMP}"
           pkg/bin/memflayer init pkg-ws --harness cursor
           pkg/bin/memflayer preflight pkg-ws --strict
+        shell: bash
+
+      # What `npx memflayer` installs: the npm tarball alone, run from outside the checkout.
+      - name: The npm package stands a workspace with no checkout
+        run: |
+          npm pack --pack-destination "${RUNNER_TEMP}"
+          npm install --prefix "${RUNNER_TEMP}/npm" "${RUNNER_TEMP}"/memflayer-*.tgz
+          cd "${RUNNER_TEMP}"
+          npm/node_modules/.bin/memflayer setup npm-ws --harness claude --goal "CI check"
+          npm/node_modules/.bin/memflayer preflight npm-ws --strict
+          test -f npm-ws/.gitignore
         shell: bash

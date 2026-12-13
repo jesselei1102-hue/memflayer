@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -93,3 +95,79 @@ def test_the_skill_script_runs_setup_from_the_plugin_copy(tmp_path: Path) -> Non
     assert done.returncode == 0, done.stdout + done.stderr
     assert (folder / ".cursor" / "hooks.json").is_file()
     assert "goal: not set" in done.stdout
+
+
+def test_the_npm_package_and_the_skill_fallback_name_the_package_version() -> None:
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    assert package["name"] == "memflayer"
+    assert package["version"] == _version()
+    script = (SKILL / "scripts" / "setup.py").read_text(encoding="utf-8")
+    assert f'VERSION = "{_version()}"' in script
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a POSIX stand-in for npx")
+def test_the_skill_installed_alone_runs_the_npm_package(tmp_path: Path) -> None:
+    """`npx skills add` copies the skill folder only; setup then comes from npm."""
+    alone = tmp_path / "skills" / "setup-memflayer"
+    shutil.copytree(SKILL, alone)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    record = tmp_path / "npx-args"
+    npx = bin_dir / "npx"
+    npx.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{record}"\n', encoding="utf-8")
+    npx.chmod(0o755)
+    done = subprocess.run(
+        [sys.executable, str(alone / "scripts" / "setup.py"), ".", "--harness", "codex"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
+    )
+    assert done.returncode == 0, done.stderr
+    expected = ["-y", f"memflayer@{_version()}", "setup", ".", "--harness", "codex"]
+    assert record.read_text(encoding="utf-8").splitlines() == expected
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="no Node.js here")
+def test_the_npm_launcher_runs_setup_with_the_python_runtime(tmp_path: Path) -> None:
+    folder = tmp_path / "project"
+    done = subprocess.run(
+        ["node", str(ROOT / "bin" / "memflayer.js"), "setup", str(folder), "--harness", "cursor",
+         "--goal", "From npm"],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "From npm" in (folder / "Goal.md").read_text(encoding="utf-8")
+    assert (folder / ".cursor" / "hooks.json").is_file()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="no Node.js here")
+def test_the_npm_launcher_without_a_terminal_prints_usage_and_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    done = subprocess.run(
+        ["node", str(ROOT / "bin" / "memflayer.js")],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+    )
+    assert done.returncode == 2
+    assert "usage: memflayer" in done.stdout
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.skipif(shutil.which("npm") is None, reason="no npm here")
+def test_the_npm_package_carries_the_runtime_and_template_only() -> None:
+    done = subprocess.run(
+        ["npm", "pack", "--dry-run", "--json"], cwd=ROOT, capture_output=True, text=True
+    )
+    assert done.returncode == 0, done.stderr
+    files = {entry["path"] for entry in json.loads(done.stdout)[0]["files"]}
+    # npm drops every .gitignore; prepack saves the template's where the launcher finds it.
+    for needed in ("bin/memflayer.js", "bin/template.gitignore", "src/adapter/__main__.py",
+                   "template/System.md", "template/mem", "pyproject.toml", "package.json"):
+        assert needed in files, needed
+    assert not [f for f in files if "__pycache__" in f or f.startswith(("tests/", "plugin/"))]

@@ -1,0 +1,4 @@
+# What ships is listed in package.json "files"; this only silences the .gitignore fallback.
+__pycache__/
+*.pyc
+.DS_Store

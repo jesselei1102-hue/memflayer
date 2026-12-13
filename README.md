@@ -29,6 +29,16 @@ https://github.com/user-attachments/assets/adffe4c3-cd0a-43a0-8c3e-73c85ab06bfc
 
 Requires Python 3.11+ with PyYAML (`python3 -m pip install pyyaml`).
 
+**With npm.** In the folder you want to work in:
+
+```bash
+npx memflayer
+```
+
+It lists the agents memflayer supports (Claude Code, Codex, Cursor, Antigravity), with the ones on this machine already ticked. Tick the ones you will open here, say what the workspace is for, and it sets the folder up for each. Then start a new session in each agent, so the hooks load. Run it again to add an agent or bring the folder up to date.
+
+**As a skill.** `npx skills add jesselei1102-hue/memflayer` installs the `setup-memflayer` skill into the agents you pick; then run `/setup-memflayer` in the folder. Only Claude Code, Codex, Cursor and Antigravity can run memflayer's hooks, so pick among those. The skill fetches the runtime with `npx`, so it needs Node.js.
+
 **As a plugin.** Add it to your agent, open the folder you want to work in, and run the setup skill there:
 
 ```text

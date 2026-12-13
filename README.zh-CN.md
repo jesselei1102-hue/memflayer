@@ -42,6 +42,16 @@ memflayer 让 AI 助手**记住你的项目**，并**复用你认可过的工作
 
 需要 Python 3.11+，并装有 PyYAML（`python3 -m pip install pyyaml`）。
 
+**用 npm。** 在你要工作的文件夹里运行：
+
+```bash
+npx memflayer
+```
+
+它会列出 memflayer 支持的 agent（Claude Code、Codex、Cursor、Antigravity），本机已装的会预先勾上。勾选你要在这里打开的，说明这个工作区是用来做什么的，它就为每一个设置好这个文件夹。然后在每个 agent 里开一个新会话，让钩子生效。之后再运行一次，可以加一个 agent，或者把文件夹更新到最新。
+
+**作为 skill。** `npx skills add jesselei1102-hue/memflayer` 会把 `setup-memflayer` skill 装进你选的 agent；然后在文件夹里运行 `/setup-memflayer`。只有 Claude Code、Codex、Cursor 和 Antigravity 能运行 memflayer 的钩子，所以请在这四个里选。这个 skill 用 `npx` 获取运行时，所以需要 Node.js。
+
 **作为插件。** 把它加到你的 agent 里，打开要工作的文件夹，在那里运行 setup skill：
 
 ```text

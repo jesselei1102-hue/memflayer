@@ -1,0 +1,38 @@
+{
+  "name": "memflayer",
+  "version": "0.6.0",
+  "description": "One memory every coding agent shares: project Facts, confirmed Skills and a relay of each other's work, in plain files, for Claude Code, Codex, Cursor and Antigravity.",
+  "keywords": [
+    "memory",
+    "relay",
+    "skills",
+    "cross-agent",
+    "claude-code",
+    "codex",
+    "cursor",
+    "antigravity"
+  ],
+  "homepage": "https://github.com/jesselei1102-hue/memflayer",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jesselei1102-hue/memflayer.git"
+  },
+  "license": "MIT",
+  "bin": {
+    "memflayer": "bin/memflayer.js"
+  },
+  "scripts": {
+    "prepack": "node -e \"require('fs').copyFileSync('template/.gitignore', 'bin/template.gitignore')\""
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "template/",
+    "pyproject.toml",
+    "!**/__pycache__",
+    "!**/*.pyc"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

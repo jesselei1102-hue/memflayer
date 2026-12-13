@@ -1,7 +1,8 @@
-"""Run `memflayer setup` from the plugin's own copy, with a Python that has PyYAML.
+"""Run `memflayer setup`, with every argument passed through.
 
-The plugin is a whole framework checkout; this finds its root above this file, picks
-an interpreter that can import yaml, and passes every argument through.
+Installed as a plugin, the whole framework is above this file: it runs from there, with
+a Python that has PyYAML. Installed as a skill alone (`npx skills add`), only this folder
+was copied: it runs the npm package of the same version instead, `npx memflayer`.
 """
 
 from __future__ import annotations
@@ -21,13 +22,27 @@ CANDIDATES = (
     "/usr/bin/python3",
 )
 PROBE = "import sys, yaml; sys.exit(sys.version_info < (3, 11))"
+VERSION = "0.6.0"
+"""The npm package to run when no framework is above this file; kept equal to pyproject's."""
 
 
-def framework_root() -> Path:
+def framework_root() -> Path | None:
     for folder in Path(__file__).resolve().parents:
         if (folder / "src" / "adapter").is_dir() and (folder / "template").is_dir():
             return folder
-    raise SystemExit("memflayer: the plugin has no src/adapter above this script")
+    return None
+
+
+def from_npm(args: list[str]) -> int:
+    npx = shutil.which("npx")
+    if npx is None:
+        sys.stderr.write(
+            "memflayer: this skill was installed without the framework, and npx is not here.\n"
+            "Fix: install Node.js (it brings npx), or run:\n"
+            "uv tool install git+https://github.com/jesselei1102-hue/memflayer\n"
+        )
+        return 2
+    return subprocess.run([npx, "-y", f"memflayer@{VERSION}", "setup", *args]).returncode
 
 
 def interpreter() -> str | None:
@@ -42,6 +57,9 @@ def interpreter() -> str | None:
 
 
 def main() -> int:
+    root = framework_root()
+    if root is None:
+        return from_npm(sys.argv[1:])
     python = interpreter()
     if python is None:
         sys.stderr.write(
@@ -49,7 +67,6 @@ def main() -> int:
             "Fix: python3 -m pip install --user pyyaml, then run setup again.\n"
         )
         return 2
-    root = framework_root()
     env = {**os.environ, "PYTHONPATH": str(root / "src")}
     command = [python, "-m", "adapter", "setup", *sys.argv[1:]]
     return subprocess.run(command, env=env).returncode

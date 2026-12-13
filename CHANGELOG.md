@@ -7,6 +7,8 @@ The first release as **memflayer**. Before this the project was called AgentRoot
 ### Added
 
 - **memflayer is a plugin** for Claude Code, Codex and Cursor, with an Agent Plugins manifest beside theirs. It brings one skill, `setup-memflayer`: it asks what the workspace is for, makes the folder a workspace for the agent it runs in, and brings a folder already set up up to date.
+- **`npx memflayer`**: an npm package that carries the runtime. Run with no arguments at a terminal, it lists the four agents memflayer supports, ticks the ones on this machine, asks the goal, and sets the folder up for each one ticked. With arguments it runs any `memflayer` command. It needs Python 3.11+ with PyYAML, as before.
+- **`npx skills add jesselei1102-hue/memflayer`** installs the setup skill on its own; the skill then runs `npx memflayer` of the same version.
 - **`memflayer setup [folder] --harness <name> [--goal "…"]`** runs `init` for a new folder and `materialize` for a workspace, so the caller need not know which one fits.
 
 ### Changed

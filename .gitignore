@@ -10,3 +10,5 @@ build/
 # .coverage records absolute source paths, so it must never be committed.
 .coverage
 .DS_Store
+# Written by npm's prepack: npm never ships a file named .gitignore.
+/bin/template.gitignore
