@@ -28,17 +28,17 @@ See this quick demo for cross agent memory sharing
 
 Requires Python 3.11+ with PyYAML (`python3 -m pip install pyyaml`).
 
-**With npm.** Make a folder for the work, go into it, and run memflayer there. For example, a workspace for a thesis:
+**With npm.** Make a folder for the work, go into it, and run memflayer there. For example, a workspace for building a small design tool:
 
 ```bash
-mkdir ~/thesis && cd ~/thesis
+mkdir ~/palette-tool && cd ~/palette-tool
 npx memflayer
 ```
 
 It asks three questions. Here, Claude Code and Codex are on this machine, so they are already ticked, and Enter accepts them:
 
 ```text
-> Set up this folder: ~/thesis
+> Set up this folder: ~/palette-tool
   Add /setup-memflayer to your agents, to set up any folder from a session
   Quit
 
@@ -49,10 +49,10 @@ Which agents will you open here? (arrows, space to tick, a for all, enter)
   [ ] Antigravity  (not found here)
   [ ] Other agent (rules only)
 
-What is this workspace for? (Enter to decide later) Write my master's thesis on urban heat islands
+What is this workspace for? (Enter to decide later) Build a web app that makes a color palette from a photo
 
 == Claude Code
-preflight ~/thesis
+preflight ~/palette-tool
   [ok  ] hook round trip: probe event sequence produced a Trace (claude)
   ...
 == Codex
@@ -60,13 +60,13 @@ preflight ~/thesis
 Done. Start a new session here in each of: Claude Code, Codex, so the rules load.
 ```
 
-`~/thesis` now holds the goal you gave (`Goal.md`), the rules every agent reads (`AGENTS.md`, and `CLAUDE.md` for Claude Code), the Memory (`memory/`), and `./mem`. Start your agent there:
+`~/palette-tool` now holds the goal you gave (`Goal.md`), the rules every agent reads (`AGENTS.md`, and `CLAUDE.md` for Claude Code), the Memory (`memory/`), and `./mem`. Start your agent there:
 
 ```bash
-cd ~/thesis && claude      # or: codex
+cd ~/palette-tool && claude      # or: codex
 ```
 
-Tell it something once, such as "cite in APA 7th edition", and Codex knows it in the next session too. When Claude Code runs out of quota mid-task, open Codex in `~/thesis` and say "continue".
+Tell it something once, such as "use pnpm, not npm", and Codex knows it in the next session too. When Claude Code runs out of quota mid-task, open Codex in `~/palette-tool` and say "continue".
 
 - **Other agents.** The last entry, *Other agent (rules only)*, is for any agent that reads `AGENTS.md`: the goal, Memory and Skills work there, but its sessions are not recorded.
 - **Later.** Run `npx memflayer` in the folder again to add an agent or bring the folder up to date.
