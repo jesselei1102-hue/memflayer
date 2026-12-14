@@ -28,13 +28,49 @@ See this quick demo for cross agent memory sharing
 
 Requires Python 3.11+ with PyYAML (`python3 -m pip install pyyaml`).
 
-**With npm.** In the folder you want to work in:
+**With npm.** Make a folder for the work, go into it, and run memflayer there. For example, a workspace for a thesis:
 
 ```bash
+mkdir ~/thesis && cd ~/thesis
 npx memflayer
 ```
 
-It offers two things. **Set up this folder** lists the agents memflayer supports (Claude Code, Codex, Cursor, Antigravity), with the ones on this machine already ticked, and a last entry for any other agent that reads `AGENTS.md`. Tick the ones you will open here, say what the workspace is for, and it sets the folder up for each. Then start a new session in each agent, so the hooks load. Run it again to add an agent or bring the folder up to date. **Add /setup-memflayer to your agents** runs the skill install below, so you can set up any folder later from a session. A workspace needs a folder of its own: memflayer will not set up your home folder or the root of the disk, so in those it offers only the skill.
+It asks three questions. Here, Claude Code and Codex are on this machine, so they are already ticked, and Enter accepts them:
+
+```text
+> Set up this folder: ~/thesis
+  Add /setup-memflayer to your agents, to set up any folder from a session
+  Quit
+
+Which agents will you open here? (arrows, space to tick, a for all, enter)
+> [x] Claude Code
+  [x] Codex
+  [ ] Cursor  (not found here)
+  [ ] Antigravity  (not found here)
+  [ ] Other agent (rules only)
+
+What is this workspace for? (Enter to decide later) Write my master's thesis on urban heat islands
+
+== Claude Code
+preflight ~/thesis
+  [ok  ] hook round trip: probe event sequence produced a Trace (claude)
+  ...
+== Codex
+  ...
+Done. Start a new session here in each of: Claude Code, Codex, so the rules load.
+```
+
+`~/thesis` now holds the goal you gave (`Goal.md`), the rules every agent reads (`AGENTS.md`, and `CLAUDE.md` for Claude Code), the Memory (`memory/`), and `./mem`. Start your agent there:
+
+```bash
+cd ~/thesis && claude      # or: codex
+```
+
+Tell it something once, such as "cite in APA 7th edition", and Codex knows it in the next session too. When Claude Code runs out of quota mid-task, open Codex in `~/thesis` and say "continue".
+
+- **Other agents.** The last entry, *Other agent (rules only)*, is for any agent that reads `AGENTS.md`: the goal, Memory and Skills work there, but its sessions are not recorded.
+- **Later.** Run `npx memflayer` in the folder again to add an agent or bring the folder up to date.
+- **No folder yet?** Choose *Add /setup-memflayer to your agents*. It runs the skill install below, so you can set up any folder later from a session opened there. memflayer will not set up your home folder or the root of the disk, so in those it offers only this choice.
 
 **As a skill.** Install it once, for every folder:
 

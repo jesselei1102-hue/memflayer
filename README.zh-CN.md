@@ -42,13 +42,49 @@ memflayer 让 AI 助手**记住你的项目**，并**复用你认可过的工作
 
 需要 Python 3.11+，并装有 PyYAML（`python3 -m pip install pyyaml`）。
 
-**用 npm。** 在你要工作的文件夹里运行：
+**用 npm。** 为这份工作建一个文件夹，进到里面，在那里运行 memflayer。例如，给一篇论文建一个工作区：
 
 ```bash
+mkdir ~/thesis && cd ~/thesis
 npx memflayer
 ```
 
-它提供两个选项。**设置这个文件夹**：列出 memflayer 支持的 agent（Claude Code、Codex、Cursor、Antigravity），本机已装的会预先勾上；最后一项是其他读 `AGENTS.md` 的 agent。勾选你要在这里打开的，说明这个工作区是用来做什么的，它就为每一个设置好这个文件夹。然后在每个 agent 里开一个新会话，让钩子生效。之后再运行一次，可以加一个 agent，或者把文件夹更新到最新。**把 /setup-memflayer 加到你的 agent**：运行下面的 skill 安装，之后在任何会话里都能设置文件夹。工作区需要一个单独的文件夹：memflayer 不会设置你的主目录或磁盘根目录，在这两处它只提供 skill 选项。
+它会问三个问题。这台机器上装了 Claude Code 和 Codex，所以它们已经勾上，按回车就行：
+
+```text
+> Set up this folder: ~/thesis
+  Add /setup-memflayer to your agents, to set up any folder from a session
+  Quit
+
+Which agents will you open here? (arrows, space to tick, a for all, enter)
+> [x] Claude Code
+  [x] Codex
+  [ ] Cursor  (not found here)
+  [ ] Antigravity  (not found here)
+  [ ] Other agent (rules only)
+
+What is this workspace for? (Enter to decide later) 写我关于城市热岛的硕士论文
+
+== Claude Code
+preflight ~/thesis
+  [ok  ] hook round trip: probe event sequence produced a Trace (claude)
+  ...
+== Codex
+  ...
+Done. Start a new session here in each of: Claude Code, Codex, so the rules load.
+```
+
+现在 `~/thesis` 里有你给的目标（`Goal.md`）、每个 agent 都读的规则（`AGENTS.md`，Claude Code 另有 `CLAUDE.md`）、Memory（`memory/`）和 `./mem`。在那里启动你的 agent：
+
+```bash
+cd ~/thesis && claude      # 或者：codex
+```
+
+告诉它一次，比如"引用用 APA 第 7 版"，下一个会话里 Codex 也知道。Claude Code 做到一半额度用完了，就在 `~/thesis` 里打开 Codex，说"继续"。
+
+- **其他 agent。** 最后一项 *Other agent (rules only)* 给任何读 `AGENTS.md` 的 agent：目标、Memory 和 Skills 在那里都能用，但它的会话不会被记录。
+- **以后。** 在这个文件夹里再运行一次 `npx memflayer`，可以加一个 agent，或者把文件夹更新到最新。
+- **还没有文件夹？** 选 *Add /setup-memflayer to your agents*。它会运行下面的 skill 安装，之后在任何文件夹里开会话就能设置。memflayer 不会设置你的主目录或磁盘根目录，在这两处只提供这个选项。
 
 **作为 skill。** 装一次，所有文件夹都能用：
 
