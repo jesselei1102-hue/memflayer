@@ -101,6 +101,8 @@ def _problems(dest: Path, source: Path, items: list[Path], harness: str) -> list
     """Every reason init would lose something, all found before it writes anything."""
     if dest.exists() and not dest.is_dir():
         return [f"{dest.name}: is not a folder"]
+    if problem := _shared_folder(dest):
+        return [problem]
     problems: list[str] = []
     files = [item for item in items if (source / item).is_file()]
     packages = {item.parts[1] for item in files if item.parts[0] == "src" and len(item.parts) > 2}
@@ -135,6 +137,18 @@ def _problems(dest: Path, source: Path, items: list[Path], harness: str) -> list
             problems.append(f"{stamp}: is there already")
     problems.extend(harness_problems(dest, (harness,)))
     return list(dict.fromkeys(problems))
+
+
+def _shared_folder(dest: Path) -> str | None:
+    """The home folder or a drive's root holds everything else too; a workspace needs its own.
+
+    `npx memflayer` sets up the folder the terminal is in, and a new terminal opens at home.
+    """
+    if dest == Path(dest.anchor):
+        return f"{dest}: is the root of the disk; a workspace needs a folder of its own"
+    if dest == Path.home().resolve():
+        return f"{dest}: is your home folder; a workspace needs a folder of its own"
+    return None
 
 
 def _contents(folder: Path) -> dict[str, bytes]:

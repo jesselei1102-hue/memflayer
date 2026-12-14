@@ -34,9 +34,15 @@ Requires Python 3.11+ with PyYAML (`python3 -m pip install pyyaml`).
 npx memflayer
 ```
 
-It lists the agents memflayer supports (Claude Code, Codex, Cursor, Antigravity), with the ones on this machine already ticked, and a last entry for any other agent that reads `AGENTS.md`. Tick the ones you will open here, say what the workspace is for, and it sets the folder up for each. Then start a new session in each agent, so the hooks load. Run it again to add an agent or bring the folder up to date.
+It offers two things. **Set up this folder** lists the agents memflayer supports (Claude Code, Codex, Cursor, Antigravity), with the ones on this machine already ticked, and a last entry for any other agent that reads `AGENTS.md`. Tick the ones you will open here, say what the workspace is for, and it sets the folder up for each. Then start a new session in each agent, so the hooks load. Run it again to add an agent or bring the folder up to date. **Add /setup-memflayer to your agents** runs the skill install below, so you can set up any folder later from a session. A workspace needs a folder of its own: memflayer will not set up your home folder or the root of the disk, so in those it offers only the skill.
 
-**As a skill.** `npx skills add jesselei1102-hue/memflayer` installs the `setup-memflayer` skill into the agents you pick; then run `/setup-memflayer` in the folder. Any agent works. In Claude Code, Codex, Cursor and Antigravity, memflayer also records each session through hooks, so the next agent can continue from it. Any other agent gets the rules only: the Goal, Memory and Skills work through `AGENTS.md`, but its sessions are not recorded. The skill fetches the runtime with `npx`, so it needs Node.js.
+**As a skill.** Install it once, for every folder:
+
+```bash
+npx skills add jesselei1102-hue/memflayer -g
+```
+
+It installs the `setup-memflayer` skill into the agents you pick. Then open a session in any folder and run `/setup-memflayer` (or say "set up memflayer here"): the agent asks what the workspace is for and sets up the folder the session is open in. Without `-g`, the skill goes into the current folder only. Any agent works. In Claude Code, Codex, Cursor and Antigravity, memflayer also records each session through hooks, so the next agent can continue from it. Any other agent gets the rules only: the Goal, Memory and Skills work through `AGENTS.md`, but its sessions are not recorded. The skill fetches the runtime with `npx`, so it needs Node.js.
 
 **As a plugin.** Add it to your agent, open the folder you want to work in, and run the setup skill there:
 

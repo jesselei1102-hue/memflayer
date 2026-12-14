@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // memflayer from npm: runs the Python runtime this package carries.
 //
-//   npx memflayer                      pick the agents and set up this folder
+//   npx memflayer                      set up this folder, or add the setup skill to your agents
 //   npx memflayer setup . --harness claude --goal "..."
 //   npx memflayer <any memflayer command>
 //
@@ -170,12 +170,96 @@ function ask(question) {
   });
 }
 
-async function interactive() {
-  const python = pythonOrExit();
-  const folder = process.cwd();
-  process.stdout.write(`memflayer: set up ${folder}\n\n`);
+const REPO = "jesselei1102-hue/memflayer";
+
+function sharedFolder(folder) {
+  // The home folder or a disk's root holds everything else too; setup refuses both.
+  const real = (p) => fs.realpathSync(p);
+  if (real(folder) === real(os.homedir())) return "your home folder";
+  if (real(folder) === path.parse(real(folder)).root) return "the root of the disk";
+  return null;
+}
+
+function choose(options) {
+  // One choice: arrows move, enter confirms.
+  return new Promise((resolve) => {
+    let at = 0;
+    const out = process.stdout;
+    const draw = (first) => {
+      const width = Math.max((out.columns || 80) - 1, 20);
+      if (!first) out.write(`\x1b[${options.length}A`);
+      options.forEach((option, i) => {
+        const line = `${i === at ? ">" : " "} ${option.name}`;
+        out.write(`\x1b[2K${line.slice(0, width)}\n`);
+      });
+    };
+    readline.emitKeypressEvents(process.stdin);
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    draw(true);
+    const onKey = (_text, key) => {
+      if (!key) return;
+      if (key.ctrl && key.name === "c") {
+        process.stdin.setRawMode(false);
+        out.write("\n");
+        process.exit(130);
+      }
+      if (key.name === "up") at = (at + options.length - 1) % options.length;
+      else if (key.name === "down") at = (at + 1) % options.length;
+      else if (key.name === "return") {
+        process.stdin.removeListener("keypress", onKey);
+        process.stdin.setRawMode(false);
+        process.stdin.pause();
+        resolve(options[at].id);
+        return;
+      }
+      draw(false);
+    };
+    process.stdin.on("keypress", onKey);
+  });
+}
+
+function addSkill() {
+  // The skills CLI lists every agent it knows and installs the skill for each one picked.
+  process.stdout.write(`\nRunning: npx skills add ${REPO} -g\n\n`);
+  const done = spawnSync("npx", ["-y", "skills@1", "add", REPO, "-g"], {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  if (done.status !== 0) return done.status === null ? 1 : done.status;
   process.stdout.write(
-    "Which agents will you open here? (arrows, space to tick, a for all, enter)\n" +
+    "\nNext: open a session in the folder you want as a workspace, and type /setup-memflayer.\n"
+  );
+  return 0;
+}
+
+async function interactive() {
+  const folder = process.cwd();
+  const shared = sharedFolder(folder);
+  process.stdout.write("memflayer (arrows, enter)\n\n");
+  const options = [];
+  if (shared) {
+    process.stdout.write(
+      `This terminal is in ${shared} (${folder}), and a workspace needs a folder of its own.\n` +
+        "To set one up from the terminal, cd into it and run npx memflayer again.\n\n"
+    );
+  } else {
+    options.push({ id: "here", name: `Set up this folder: ${folder}` });
+  }
+  options.push(
+    { id: "skill", name: "Add /setup-memflayer to your agents, to set up any folder from a session" },
+    { id: "quit", name: "Quit" }
+  );
+  const choice = await choose(options);
+  if (choice === "skill") return addSkill();
+  if (choice === "quit") return 0;
+  return setUpHere(folder);
+}
+
+async function setUpHere(folder) {
+  const python = pythonOrExit();
+  process.stdout.write(
+    "\nWhich agents will you open here? (arrows, space to tick, a for all, enter)\n" +
       "Rules only: Goal, Memory and Skills work through AGENTS.md; sessions are not recorded.\n\n"
   );
   const items = HARNESSES.map((h) => ({ ...h, found: present(h), on: present(h) }));
@@ -213,7 +297,7 @@ function main() {
       return;
     }
     process.stdout.write(
-      "usage: memflayer                       (at a terminal: pick agents, set up this folder)\n" +
+      "usage: memflayer                       (at a terminal: set up this folder, or add the setup skill)\n" +
         "       memflayer setup [folder] --harness claude|codex|cursor|antigravity|other [--goal ...]\n" +
         "       memflayer --help                (every command)\n"
     );

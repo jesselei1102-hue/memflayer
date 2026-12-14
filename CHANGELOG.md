@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.3
+
+### Added
+
+- **`npx memflayer` offers to add the setup skill to your agents.** Its first choice is now: set up this folder, or add `/setup-memflayer` to your agents (it runs `npx skills add jesselei1102-hue/memflayer -g`), so any folder can be set up later from a session opened there.
+
+### Changed
+
+- **Setup refuses the home folder and the root of the disk**, writing nothing. A new terminal opens at home, so `npx memflayer` there made the home folder a workspace; it now offers only the skill there.
+- **The README installs the skill with `-g`**, so it reaches every folder, not only the current one.
+
 ## 0.6.2
 
 ### Fixed

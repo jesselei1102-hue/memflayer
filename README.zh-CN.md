@@ -48,9 +48,15 @@ memflayer 让 AI 助手**记住你的项目**，并**复用你认可过的工作
 npx memflayer
 ```
 
-它会列出 memflayer 支持的 agent（Claude Code、Codex、Cursor、Antigravity），本机已装的会预先勾上；最后一项是其他读 `AGENTS.md` 的 agent。勾选你要在这里打开的，说明这个工作区是用来做什么的，它就为每一个设置好这个文件夹。然后在每个 agent 里开一个新会话，让钩子生效。之后再运行一次，可以加一个 agent，或者把文件夹更新到最新。
+它提供两个选项。**设置这个文件夹**：列出 memflayer 支持的 agent（Claude Code、Codex、Cursor、Antigravity），本机已装的会预先勾上；最后一项是其他读 `AGENTS.md` 的 agent。勾选你要在这里打开的，说明这个工作区是用来做什么的，它就为每一个设置好这个文件夹。然后在每个 agent 里开一个新会话，让钩子生效。之后再运行一次，可以加一个 agent，或者把文件夹更新到最新。**把 /setup-memflayer 加到你的 agent**：运行下面的 skill 安装，之后在任何会话里都能设置文件夹。工作区需要一个单独的文件夹：memflayer 不会设置你的主目录或磁盘根目录，在这两处它只提供 skill 选项。
 
-**作为 skill。** `npx skills add jesselei1102-hue/memflayer` 会把 `setup-memflayer` skill 装进你选的 agent；然后在文件夹里运行 `/setup-memflayer`。任何 agent 都可以。在 Claude Code、Codex、Cursor 和 Antigravity 里，memflayer 还会用钩子记录每个会话，下一个 agent 可以接着做。其他 agent 只拿到规则：Goal、Memory 和 Skills 通过 `AGENTS.md` 生效，但它的会话不会被记录。这个 skill 用 `npx` 获取运行时，所以需要 Node.js。
+**作为 skill。** 装一次，所有文件夹都能用：
+
+```bash
+npx skills add jesselei1102-hue/memflayer -g
+```
+
+它会把 `setup-memflayer` skill 装进你选的 agent。之后在任何文件夹里开一个会话，运行 `/setup-memflayer`（或者说"在这里设置 memflayer"）：agent 会问这个工作区是用来做什么的，然后设置会话所在的文件夹。不加 `-g` 的话，skill 只装进当前文件夹。任何 agent 都可以。在 Claude Code、Codex、Cursor 和 Antigravity 里，memflayer 还会用钩子记录每个会话，下一个 agent 可以接着做。其他 agent 只拿到规则：Goal、Memory 和 Skills 通过 `AGENTS.md` 生效，但它的会话不会被记录。这个 skill 用 `npx` 获取运行时，所以需要 Node.js。
 
 **作为插件。** 把它加到你的 agent 里，打开要工作的文件夹，在那里运行 setup skill：
 

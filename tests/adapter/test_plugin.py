@@ -95,6 +95,18 @@ def test_setup_for_another_agent_writes_the_rules_and_no_hooks(
     assert main(["preflight", str(folder), "--strict"]) == 0
 
 
+def test_setup_refuses_the_home_folder_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "notes.md").write_text("mine\n", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    assert main(["setup", str(home), "--harness", "claude", "--goal", "x"]) == 1
+    assert "is your home folder" in capsys.readouterr().err
+    assert sorted(p.name for p in home.iterdir()) == ["notes.md"]
+
+
 def test_another_agent_added_to_a_hooked_workspace_keeps_its_hooks(tmp_path: Path) -> None:
     folder = tmp_path / "project"
     assert main(["init", str(folder), "--harness", "codex", "--goal", ""]) == 0
