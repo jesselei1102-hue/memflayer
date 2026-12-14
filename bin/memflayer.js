@@ -25,7 +25,7 @@ const HARNESSES = [
   { id: "cursor", name: "Cursor", home: [".cursor"] },
   { id: "antigravity", name: "Antigravity", home: [".gemini", "antigravity"] },
   // Any agent without a hook adapter: AGENTS.md only, so its sessions are not recorded.
-  { id: "other", name: "Another agent that reads AGENTS.md", rulesOnly: true },
+  { id: "other", name: "Other agent (rules only)", rulesOnly: true },
 ];
 
 function candidates() {
@@ -118,16 +118,16 @@ function pick(items) {
   return new Promise((resolve) => {
     let at = 0;
     const out = process.stdout;
+    // Each line is cut to the terminal's width: a line that wrapped took two rows,
+    // so moving up one row per item left a copy of the list behind on every key.
     const draw = (first) => {
+      const width = Math.max((out.columns || 80) - 1, 20);
       if (!first) out.write(`\x1b[${items.length}A`);
       items.forEach((item, i) => {
         const mark = item.on ? "[x]" : "[ ]";
-        const note = item.rulesOnly
-          ? "  (rules only: Goal, Memory, Skills; sessions not recorded)"
-          : item.found
-            ? ""
-            : "  (not found on this machine)";
-        out.write(`\x1b[2K${i === at ? ">" : " "} ${mark} ${item.name}${note}\n`);
+        const note = item.rulesOnly || item.found ? "" : "  (not found here)";
+        const line = `${i === at ? ">" : " "} ${mark} ${item.name}${note}`;
+        out.write(`\x1b[2K${line.slice(0, width)}\n`);
       });
     };
     readline.emitKeypressEvents(process.stdin);
@@ -174,7 +174,10 @@ async function interactive() {
   const python = pythonOrExit();
   const folder = process.cwd();
   process.stdout.write(`memflayer: set up ${folder}\n\n`);
-  process.stdout.write("Which agents will you open here? (arrows, space to tick, a for all, enter)\n");
+  process.stdout.write(
+    "Which agents will you open here? (arrows, space to tick, a for all, enter)\n" +
+      "Rules only: Goal, Memory and Skills work through AGENTS.md; sessions are not recorded.\n\n"
+  );
   const items = HARNESSES.map((h) => ({ ...h, found: present(h), on: present(h) }));
   const chosen = await pick(items);
   if (chosen.length === 0) {

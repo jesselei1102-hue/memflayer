@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2
+
+### Fixed
+
+- **The `npx memflayer` list no longer repeats itself.** A line wider than the terminal wrapped onto two rows, so each key press redrew the list below the last copy. Each line is now cut to the terminal's width, and the rules-only note is printed once above the list.
+
 ## 0.6.1
 
 ### Added
