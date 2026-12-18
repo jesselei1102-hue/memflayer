@@ -213,8 +213,12 @@ _MINE = {
     "codex": (".codex/hooks.json", {"hooks": [{"type": "command", "command": "echo mine"}]}),
     "cursor": (".cursor/hooks.json", {"command": "echo mine"}),
     "claude": (".claude/settings.json", {"hooks": [{"type": "command", "command": "echo mine"}]}),
+    "devin": (
+        ".devin/config.json",
+        {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}},
+    ),
 }
-_STOP = {"codex": "Stop", "cursor": "stop", "claude": "Stop"}
+_STOP = {"codex": "Stop", "cursor": "stop", "claude": "Stop", "devin": "Stop"}
 
 
 @pytest.mark.parametrize("harness", sorted(_MINE))

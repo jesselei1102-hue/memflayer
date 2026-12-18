@@ -35,12 +35,14 @@ HOOK_CONFIGS = {
     "codex": ".codex/hooks.json",
     "claude": ".claude/settings.json",
     "antigravity": ".agents/hooks.json",
+    "devin": ".devin/config.json",
 }
 HOOK_DIRS = {
     "cursor": ".cursor",
     "codex": ".codex",
     "claude": ".claude",
     "antigravity": ".agents",
+    "devin": ".devin",
 }
 _ANTIGRAVITY_HOOK_RE = re.compile(r"""(?:^|[\s"'])(?:\.agents/|\./)?hooks/write-trace""")
 _OURS = "traces.hook"

@@ -23,10 +23,14 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 # The Journal names the harness by where this script was installed (.claude/, .codex/,
-# .cursor/, .agents/), never by guessing from the payload's shape.
+# .cursor/, .agents/, .devin/), never by guessing from the payload's shape.
 _HARNESS_BY_DIR = {"agents": "antigravity"}
 _folder = Path(__file__).resolve().parents[1].name.lstrip(".")
-os.environ.setdefault("MEMFLAYER_HARNESS", _HARNESS_BY_DIR.get(_folder, _folder))
+_harness = _HARNESS_BY_DIR.get(_folder, _folder)
+if _harness != "devin" and os.environ.get("DEVIN_PROJECT_DIR"):
+    # Devin also runs a project's .claude/ hooks; the env var says who launched this one.
+    _harness = "devin"
+os.environ.setdefault("MEMFLAYER_HARNESS", _harness)
 
 
 def _breadcrumb(exc: BaseException) -> None:

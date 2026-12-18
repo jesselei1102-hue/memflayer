@@ -40,6 +40,8 @@ def write_trace(events: Sequence[Mapping[str, Any]], traces_dir: Path) -> Path:
     source = _run_id_source(stop, events)
     if source:
         payload["run_id_source"] = source
+    if stop.get("harness"):
+        payload["harness"] = str(stop["harness"])
     if any(event.get("run_id_degraded") for event in (stop, *events)):
         payload["run_id_degraded"] = True
     destination.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")

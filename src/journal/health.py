@@ -35,6 +35,7 @@ _HARNESSES = {
     "codex": ("Codex", ".codex/hooks.json"),
     "cursor": ("Cursor", ".cursor/hooks.json"),
     "antigravity": ("Antigravity", ".agents/hooks.json"),
+    "devin": ("Devin", ".devin/config.json"),
 }
 _NOT_RUN = {
     "claude": (
@@ -54,6 +55,10 @@ _NOT_RUN = {
         "Antigravity may have this folder's hooks disabled or not yet loaded. Fix: check "
         "`.agents/hooks.json` (ensure `enabled` is not false), run `memflayer preflight`, "
         "then start a new session."
+    ),
+    "devin": (
+        "Devin may not have loaded this folder's hooks yet. Fix: run `/hooks` in Devin "
+        "to check them, run `memflayer preflight` here, then start a new session."
     ),
 }
 _RELAY = "→ tell the operator, in their language, now and again in your final answer, fix included:"

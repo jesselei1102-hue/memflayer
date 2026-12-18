@@ -4,7 +4,7 @@
 
 [![checks](https://github.com/jesselei1102-hue/memflayer/actions/workflows/checks.yml/badge.svg)](https://github.com/jesselei1102-hue/memflayer/actions/workflows/checks.yml)
 
-MIT · 支持 Cursor、Codex、Claude Code 和 Antigravity
+MIT · 支持 Cursor、Codex、Claude Code、Antigravity 和 Devin
 
 <p align="center">
   <picture>
@@ -17,7 +17,7 @@ memflayer 让 AI 助手**记住你的项目**，并**复用你认可过的工作
 
 你继续用手边已经有的聊天工具。memflayer 只是一个约定文件夹，加上一层很薄的适配器：打开这个文件夹，用日常语言说话，事实不对就纠正，助手提出要保留什么时，你回答"是"或"不是"。
 
-任务做到一半可以换工具：Codex 额度用完了，就在同一个文件夹里打开 Claude Code、Cursor 或 Antigravity，说"继续"。下一个 agent 能看到上一个 agent 被要求做什么、做了什么、留下了哪些文件，然后接着做。
+任务做到一半可以换工具：Codex 额度用完了，就在同一个文件夹里打开 Claude Code、Cursor、Antigravity 或 Devin，说"继续"。下一个 agent 能看到上一个 agent 被要求做什么、做了什么、留下了哪些文件，然后接着做。
 
 ## 它是什么样子
 
@@ -61,6 +61,7 @@ Which agents will you open here? (arrows, space to tick, a for all, enter)
   [x] Codex
   [ ] Cursor  (not found here)
   [ ] Antigravity  (not found here)
+  [ ] Devin  (not found here)
   [ ] Other agent (rules only)
 
 What is this workspace for? (Enter to decide later) 做一个从照片生成配色方案的网页应用
@@ -92,7 +93,7 @@ cd ~/palette-tool && claude      # 或者：codex
 npx skills add jesselei1102-hue/memflayer -g
 ```
 
-它会把 `setup-memflayer` skill 装进你选的 agent。之后在任何文件夹里开一个会话，运行 `/setup-memflayer`（或者说"在这里设置 memflayer"）：agent 会问这个工作区是用来做什么的，然后设置会话所在的文件夹。不加 `-g` 的话，skill 只装进当前文件夹。任何 agent 都可以。在 Claude Code、Codex、Cursor 和 Antigravity 里，memflayer 还会用钩子记录每个会话，下一个 agent 可以接着做。其他 agent 只拿到规则：Goal、Memory 和 Skills 通过 `AGENTS.md` 生效，但它的会话不会被记录。这个 skill 用 `npx` 获取运行时，所以需要 Node.js。
+它会把 `setup-memflayer` skill 装进你选的 agent。之后在任何文件夹里开一个会话，运行 `/setup-memflayer`（或者说"在这里设置 memflayer"）：agent 会问这个工作区是用来做什么的，然后设置会话所在的文件夹。不加 `-g` 的话，skill 只装进当前文件夹。任何 agent 都可以。在 Claude Code、Codex、Cursor、Antigravity 和 Devin 里，memflayer 还会用钩子记录每个会话，下一个 agent 可以接着做。其他 agent 只拿到规则：Goal、Memory 和 Skills 通过 `AGENTS.md` 生效，但它的会话不会被记录。这个 skill 用 `npx` 获取运行时，所以需要 Node.js。
 
 **作为插件。** 把它加到你的 agent 里，打开要工作的文件夹，在那里运行 setup skill：
 
@@ -113,7 +114,7 @@ uv tool install git+https://github.com/jesselei1102-hue/memflayer
 memflayer setup ~/my-workspace --harness claude --goal "它是用来做什么的"
 ```
 
-`--harness` 可选 `claude`、`codex`、`cursor`、`antigravity` 或 `other`（其他读 `AGENTS.md` 的 agent：只有规则，会话不记录）。Codex、Cursor 和 Antigravity 读生成的 `AGENTS.md`；Claude Code 通过 `CLAUDE.md` 读取同一份。`setup` 会把新文件夹变成工作区（`memflayer init`），已经设置过的就更新到最新（`memflayer materialize`）。每次结束时都会跑一遍 **preflight**，确认这个工作区真的能运行，缺什么会给出要运行的命令（随时可以用 `memflayer preflight <目录>` 再检查）。
+`--harness` 可选 `claude`、`codex`、`cursor`、`antigravity`、`devin` 或 `other`（其他读 `AGENTS.md` 的 agent：只有规则，会话不记录）。Codex、Cursor、Antigravity 和 Devin 读生成的 `AGENTS.md`；Claude Code 通过 `CLAUDE.md` 读取同一份。`setup` 会把新文件夹变成工作区（`memflayer init`），已经设置过的就更新到最新（`memflayer materialize`）。每次结束时都会跑一遍 **preflight**，确认这个工作区真的能运行，缺什么会给出要运行的命令（随时可以用 `memflayer preflight <目录>` 再检查）。
 
 升级之后，要为所有工具刷新一个工作区：`memflayer materialize <目录> --harness all`。
 
@@ -155,7 +156,7 @@ memflayer 把使用者真正关心的三件事分开：
 
 **它不是：**
 
-- **不是新的 agent 运行时。** LLM 的循环仍然留在 Cursor / Codex / Claude Code / Antigravity 里。
+- **不是新的 agent 运行时。** LLM 的循环仍然留在 Cursor / Codex / Claude Code / Antigravity / Devin 里。
 - **不是以 SDK 为先的产品。** 文件和对话才是界面；程序员可以深入 `src/`，使用者不必。
 
 ## 工作区里有什么

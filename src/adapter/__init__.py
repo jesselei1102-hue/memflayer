@@ -3,6 +3,7 @@
 from adapter.antigravity import materialize_antigravity
 from adapter.codex import materialize_codex
 from adapter.cursor import materialize_cursor
+from adapter.devin import materialize_devin
 from adapter.init import init_workspace
 
 __all__ = [
@@ -10,4 +11,5 @@ __all__ = [
     "materialize_antigravity",
     "materialize_codex",
     "materialize_cursor",
+    "materialize_devin",
 ]

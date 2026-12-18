@@ -46,8 +46,8 @@ def test_cli_materialize_codex(tmp_path: Path) -> None:
     assert (tmp_path / ".codex" / "hooks.json").is_file()
 
 
-def test_cli_no_longer_offers_devin(tmp_path: Path) -> None:
-    """Dropped 2026-09-27 (operator): Codex owns AGENTS.md; Devin, if used, reads it too."""
+def test_cli_accepts_devin_as_a_hooked_harness(tmp_path: Path) -> None:
+    """Devin was dropped as rules-only on 2026-09-27; it is a hooked harness again."""
     (tmp_path / "System.md").write_text("# System\n", encoding="utf-8")
     env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
     result = subprocess.run(
@@ -58,5 +58,5 @@ def test_cli_no_longer_offers_devin(tmp_path: Path) -> None:
         text=True,
         check=False,
     )
-    assert result.returncode != 0
-    assert "invalid choice" in result.stderr
+    assert result.returncode != 0  # not a workspace: nothing may be written
+    assert "not a memflayer workspace" in result.stderr

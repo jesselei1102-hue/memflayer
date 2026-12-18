@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Devin is a hooked harness: `--harness devin`.** Devin reads the generated `AGENTS.md` as always-on rules, and its hooks go under the `"hooks"` key of `.devin/config.json` in the Claude Code shape. Sessions are recorded like the other four agents': the Trace names `devin` (the hook stamps the harness whose script ran, since Devin's payload is Claude's), the Journal and `traces list --harness devin` know it, and `npx memflayer` offers it in the agent list. Devin was dropped as a harness on 2026-09-27 as rules-only; it now records again. Run `memflayer materialize --harness devin` to wire an existing workspace.
+
 ## 0.6.4
 
 ### Fixed

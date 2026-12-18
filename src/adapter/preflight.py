@@ -33,6 +33,7 @@ from adapter.codex import (
 )
 from adapter.codex import HOOK_EVENTS as CODEX_EVENTS
 from adapter.cursor import HOOK_EVENTS as CURSOR_EVENTS
+from adapter.devin import REGISTRATIONS as DEVIN_REGISTRATIONS
 from adapter.operator_files import MARKDOWN, block_body, runs_trace_hook
 from adapter.vendor import (
     VENDORED_PACKAGES,
@@ -94,6 +95,7 @@ _HOOK_CONFIGS: tuple[tuple[str, Path], ...] = (
     ("codex", Path(".codex") / "hooks.json"),
     ("claude", Path(".claude") / "settings.json"),
     ("antigravity", Path(".agents") / "hooks.json"),
+    ("devin", Path(".devin") / "config.json"),
 )
 
 
@@ -128,7 +130,7 @@ def _first_command(config: Path, harness: str) -> str | None:
             command = str(entry.get("command") or "").strip()
             if runs_trace_hook(command, harness):
                 return command
-            # Claude Code, Codex, and Antigravity tool events: groups with nested hooks.
+            # Claude Code, Codex, Antigravity, and Devin tool events: groups with nested hooks.
             for nested in entry.get("hooks") or []:
                 if isinstance(nested, dict):
                     nested_command = str(nested.get("command") or "").strip()
@@ -402,8 +404,9 @@ def _probe_events(
                 "continuationActive": False,
             },
         )
-    if harness in {"claude", "codex"}:
+    if harness in {"claude", "codex", "devin"}:
         # Codex and Claude Code share the event shape; each has its own run id field.
+        # Devin's is Claude's: a per-turn prompt_id.
         id_field = "turn_id" if harness == "codex" else "prompt_id"
         return (
             {
@@ -561,13 +564,14 @@ def _check_hook_events(workspace: Path) -> Check:
         ("codex", ".codex/hooks.json", [(name, None) for name in CODEX_EVENTS]),
         ("claude", ".claude/settings.json", list(CLAUDE_REGISTRATIONS)),
         ("antigravity", ".agents/hooks.json", list(ANTIGRAVITY_REGISTRATIONS)),
+        ("devin", ".devin/config.json", list(DEVIN_REGISTRATIONS)),
     ):
         path = workspace / config
         if not path.is_file():
             continue
         present = _wired_events(
             path,
-            matchers=harness in {"claude", "antigravity"},
+            matchers=harness in {"claude", "antigravity", "devin"},
             harness=harness,
         )
         if present is None:

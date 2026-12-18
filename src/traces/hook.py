@@ -45,6 +45,11 @@ def handle_event(payload: Mapping[str, Any], workspace_root: Path) -> Path | Non
     """
     raw_event = payload.get("hookEventName")
     payload = to_cursor_payload(payload)
+    installed = os.environ.get("MEMFLAYER_HARNESS") or os.environ.get("AGENTROOT_HARNESS")
+    if installed:
+        # The Trace names the harness whose hook script ran, not the payload's shape:
+        # Devin's payload is Claude's, so only the install location tells them apart.
+        payload.setdefault("harness", installed)
     run_id = payload.get("generation_id")
     if not run_id:
         _journal(payload, workspace_root)
@@ -342,6 +347,10 @@ def _root_from(payload: Mapping[str, Any]) -> Path:
     cwd = payload.get("cwd")
     if cwd:
         return _enclosing_workspace(_workspace_root(str(cwd)))
+    devin = os.environ.get("DEVIN_PROJECT_DIR")
+    if devin:
+        # Devin's payload names no cwd; its hook process gets the project root here.
+        return _enclosing_workspace(_workspace_root(devin))
     return Path.cwd()
 
 
