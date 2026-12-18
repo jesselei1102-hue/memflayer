@@ -52,9 +52,11 @@ def caller_session(found: Sequence[Session], *, env: Mapping[str, str]) -> str |
         value = env.get(name)
         if value and slug(value) in stems:
             return stems[slug(value)]
-    if not found:
+    # A brain-mode worker prompts often, but it never runs the operator's hot set.
+    candidates = [session for session in found if not session.is_worker]
+    if not candidates:
         return None
-    return max(found, key=lambda session: session.turns[-1].at).id
+    return max(candidates, key=lambda session: session.turns[-1].at).id
 
 
 def previous_work(
@@ -65,7 +67,7 @@ def previous_work(
     caller = caller_session(found, env=os.environ if env is None else env)
     clock = now or time.time()
     for session in found:
-        if session.id == caller:
+        if session.id == caller or session.is_worker:
             continue
         return session if clock - session.last_at <= RECENT_SECONDS else None
     return None
@@ -81,7 +83,11 @@ def session_before(session: Session, found: Sequence[Session]) -> Session | None
     if not session.turns:
         return None
     start = session.turns[0].at
-    earlier = [s for s in found if s.id != session.id and s.turns and s.turns[0].at < start]
+    earlier = [
+        s
+        for s in found
+        if s.id != session.id and not s.is_worker and s.turns and s.turns[0].at < start
+    ]
     if not earlier:
         return None
     chosen = max(earlier, key=lambda s: min(s.last_at, start))
@@ -215,7 +221,7 @@ def _pack(session: Session, hints: Sequence[str], room: int) -> list[_Shown]:
 
 
 def _header(session: Session, clock: float) -> str:
-    state = "finished" if session.finished else "unfinished"
+    state = "error" if session.errored else "finished" if session.finished else "unfinished"
     return f"## Previous work — {session.harness}, {ago(clock - session.last_at)}, {state}"
 
 

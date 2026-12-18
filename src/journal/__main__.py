@@ -41,7 +41,9 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
             return 0
         for session in chosen:
             row = _row(session, now)
-            state = "finished" if row["finished"] else "unfinished"
+            state = (
+                "error" if row["errored"] else "finished" if row["finished"] else "unfinished"
+            )
             sys.stdout.write(
                 f"{row['session']}  {row['harness']:<7} {row['ago']:<12} "
                 f"{row['turns']:>3} {'turn ' if row['turns'] == 1 else 'turns'}  "
@@ -98,12 +100,13 @@ def _row(session: Session, now: float) -> dict[str, Any]:
         "ago": ago(now - session.last_at),
         "turns": len(session.turns),
         "finished": session.finished,
+        "errored": session.errored,
         "first_words": first[:60] + ("…" if len(first) > 60 else ""),
     }
 
 
 def _render_show(session: Session, numbered: list[Any], now: float, before: str) -> str:
-    state = "finished" if session.finished else "unfinished"
+    state = "error" if session.errored else "finished" if session.finished else "unfinished"
     lines = [
         f"# {session.id} — {session.harness}, {ago(now - session.last_at)}, {state}",
         f"{len(session.turns)} {'turn' if len(session.turns) == 1 else 'turns'}",

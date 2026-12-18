@@ -20,6 +20,8 @@ from memory.text import slug
 from traces.normalize import is_app_generated, is_automatic, task_as_asked
 
 JOURNAL = Path("memory") / "journal"
+BRAIN_MARK = '<agent-message from="brain"'
+"""How every instruction a brain-mode brain sends a worker begins."""
 
 MAX_TEXT = 8000
 """Characters kept of the operator's words and of a reply."""
@@ -187,6 +189,10 @@ class Turn:
     last_at: float = 0.0
     by_operator: bool = True
     """False for a turn of automatic messages alone; `said` is then the first of them."""
+    from_brain: bool = False
+    """Its instruction came from a brain-mode brain (`<agent-message from="brain"`)."""
+    status: str | None = None
+    """The `end` line's status, when the harness gave one (`error`, `completed`, …)."""
 
 
 @dataclass
@@ -203,6 +209,16 @@ class Session:
     @property
     def finished(self) -> bool:
         return bool(self.turns) and self.turns[-1].finished
+
+    @property
+    def errored(self) -> bool:
+        """Its last turn ended with an error, such as a harness out of usage."""
+        return bool(self.turns) and self.turns[-1].status == "error"
+
+    @property
+    def is_worker(self) -> bool:
+        """A brain-mode worker's session: every turn an instruction from the brain."""
+        return bool(self.turns) and all(t.from_brain and not t.by_operator for t in self.turns)
 
     @property
     def files_left(self) -> list[str]:
@@ -262,6 +278,7 @@ def read_session(path: Path) -> Session:
                 at=at,
                 said=said,
                 by_operator=own,
+                from_brain=raw.lstrip().startswith(BRAIN_MARK),
                 harness=str(record.get("harness") or "unknown"),
                 model=record.get("model"),
                 transcript=record.get("transcript"),
@@ -288,6 +305,8 @@ def read_session(path: Path) -> Session:
             turn.reply = str(record["reply"])
         elif kind == "end" and not record.get("subagent"):
             turn.finished = True
+            if record.get("status"):
+                turn.status = str(record["status"])
             if record.get("reply"):
                 turn.reply = str(record["reply"])
     return Session(session_id, path, list(turns.values()), last_at)
