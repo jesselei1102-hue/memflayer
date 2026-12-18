@@ -30,6 +30,23 @@ from adapter.operator_files import (
 from memory.host import interpreter, render
 
 _HOOK_SCRIPT = ".claude/hooks/write-trace.py"
+_FIND_AND_RUN = (
+    "import runpy,sys;from pathlib import Path;"
+    "here=Path.cwd().resolve();"
+    f"hook=next((p/'{_HOOK_SCRIPT}' for p in (here,*here.parents)"
+    f" if (p/'{_HOOK_SCRIPT}').is_file()),None);"
+    "runpy.run_path(str(hook),run_name='__main__') if hook else"
+    f" (print('memflayer: no {_HOOK_SCRIPT} in '+str(here)+' or above it',file=sys.stderr),"
+    "print('{}'))"
+)
+"""Walks up from the session cwd to the nearest workspace and runs its hook.
+
+Replaces `$CLAUDE_PROJECT_DIR`: that var is empty under PowerShell/cmd (and some
+Cursor hosts), so the command collapsed to `C:\\.claude\\hooks\\write-trace.py`
+on Windows and the harness blocked the session. Walk-up still finds the script
+after Bash `cd` into a subfolder. No `$`, backtick, backslash or double quote,
+so sh, PowerShell and cmd all pass it through the double quotes unchanged.
+"""
 
 CLAUDE_MD = """\
 # memflayer System (generated)
@@ -58,14 +75,12 @@ REGISTRATIONS: tuple[tuple[str, str | None], ...] = (
 def _hook_command() -> str:
     """Prefer python3 (macOS/Linux). Fall back to python (Windows).
 
-    Anchored at `$CLAUDE_PROJECT_DIR`: a hook runs in the session's current
-    directory, and once Bash has `cd`-ed into a subfolder a relative path names
-    a script that is not there, so every later tool call loses its Trace event.
+    A relative script path broke after Bash `cd` into a subfolder. Anchoring at
+    `$CLAUDE_PROJECT_DIR` fixed that in Claude Code's bash, but PowerShell expands
+    `$CLAUDE_PROJECT_DIR` to empty, so Windows hosts ran `C:\\.claude\\hooks\\…`.
+    Same walk-up launcher as the Codex adapter.
     """
-    return f'{interpreter()} "{_PROJECT_DIR}/{_HOOK_SCRIPT}"'
-
-
-_PROJECT_DIR = "$CLAUDE_PROJECT_DIR"
+    return f'{interpreter()} -c "{_FIND_AND_RUN}"'
 
 
 def materialize_claude(workspace: Path) -> None:

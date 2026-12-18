@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Claude Code hooks no longer depend on `$CLAUDE_PROJECT_DIR`.** Under PowerShell/cmd that variable expands to empty, so the wired command became `C:\.claude\hooks\write-trace.py` and the harness blocked the session ("Hook blocked… can't open file"). The Claude adapter now uses the same cwd walk-up launcher as Codex. Run `memflayer materialize --harness claude` to rewire an existing workspace.
+
 ## 0.6.3
 
 ### Added
