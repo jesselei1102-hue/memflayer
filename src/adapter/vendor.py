@@ -24,6 +24,7 @@ from adapter.operator_files import lacks_lines, merge_gitignore
 from memory.host import command
 
 VENDORED_PACKAGES: tuple[str, ...] = (
+    "brain",
     "journal",
     "knowledge",
     "memory",

@@ -12,6 +12,7 @@ if /i "%~1"=="knowledge" goto run
 if /i "%~1"=="skills" goto run
 if /i "%~1"=="traces" goto run
 if /i "%~1"=="journal" goto run
+if /i "%~1"=="brain" goto run
 if /i "%~1"=="help" goto help
 if /i "%~1"=="-h" goto help
 if /i "%~1"=="--help" goto help

@@ -15,6 +15,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# A brain-mode worker folder has no runtime of its own: its pointer names the main workspace.
+_POINTER = ROOT / ".memflayer-main"
+if _POINTER.is_file() and _POINTER.read_text(encoding="utf-8").strip():
+    ROOT = Path(_POINTER.read_text(encoding="utf-8").strip())
 SRC = ROOT / "src"
 BREADCRUMB = ROOT / "memory" / "traces" / ".hook-error.log"
 MAX_LOG_BYTES = 64_000

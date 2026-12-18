@@ -333,9 +333,20 @@ def _note_hot_set_load(payload: Mapping[str, Any], workspace_root: Path, session
 
 
 def _root_from(payload: Mapping[str, Any]) -> Path:
-    """Trust the payload over the process. Cursor sends workspace_roots; Antigravity sends
-    workspacePaths; Codex and Claude Code send cwd, and falling through to Path.cwd() puts
-    the Trace wherever the harness happened to launch the hook."""
+    """Trust the payload over the process; a brain-mode worker folder's pointer over both."""
+    root = _payload_root(payload)
+    try:
+        from brain import main_workspace
+
+        return main_workspace(root)
+    except Exception:  # fail open: a bad pointer must not lose the event
+        return root
+
+
+def _payload_root(payload: Mapping[str, Any]) -> Path:
+    """Cursor sends workspace_roots; Antigravity sends workspacePaths; Codex and Claude Code
+    send cwd, and falling through to Path.cwd() puts the Trace wherever the harness happened
+    to launch the hook."""
     roots = payload.get("workspace_roots") or payload.get("workspacePaths") or []
     if roots:
         return _workspace_root(str(roots[0]))
