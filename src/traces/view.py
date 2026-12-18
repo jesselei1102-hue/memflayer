@@ -63,6 +63,10 @@ def load_traces(traces_dir: Path) -> tuple[list[dict[str, Any]], int]:
 
 
 def harness_of(trace: Mapping[str, Any]) -> str:
+    # The hook stamps the harness whose script ran; run_id_source alone cannot tell
+    # Devin from Claude Code, whose payloads share the prompt_id shape.
+    if trace.get("harness"):
+        return str(trace["harness"])
     usage = trace.get("usage") or {}
     if usage.get("source") in _HARNESS_BY_SOURCE:
         return _HARNESS_BY_SOURCE[usage["source"]]

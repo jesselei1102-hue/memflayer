@@ -4,7 +4,7 @@
 
 Portable memflayer workspace. Domain-agnostic: this folder is **not** tied to any one industry. What the assistant is for lives in `Goal.md`.
 
-1. Open this directory as the workspace in your agent harness (for Cursor: local Agent Chat; Cloud Agent hooks are out of v1). Cursor, Codex and Claude Code each have an adapter; `memflayer materialize --harness <name>` refreshes one.
+1. Open this directory as the workspace in your agent harness (for Cursor: local Agent Chat; Cloud Agent hooks are out of v1). Cursor, Codex, Claude Code, Antigravity and Devin each have an adapter; `memflayer materialize --harness <name>` refreshes one.
 2. Ensure `Goal.md` says what this workspace is for: who the work is for, what it should produce, which standard rules when sources disagree. `memflayer init --goal "…"` writes it; if it still says `(not set)`, the agent asks before its first task. Keep steps to follow out of it: they become Skills.
 3. Optionally give the agent reference material (standards, regulations, templates, an index). It declares each one with `./mem knowledge add` into `knowledge.yaml` (`docs` | `index` | `raw`); `./mem knowledge list` shows what is declared and whether it is reachable. Material that needs preparing (`raw`, e.g. PDFs to clause-by-clause YAML) is prepared only after you agree to how, into `knowledge/`. If Knowledge is missing, the agent may self-study from the Goal and must mark those conclusions `proposed`.
 4. Optionally install domain MCP tools yourself (e.g. from [MCP World](https://www.mcpworld.com/en) or the [official MCP Registry](https://registry.modelcontextprotocol.io/)). memflayer does not bundle Tools. MCP is an accelerator, not required.

@@ -1,7 +1,7 @@
 {
   "name": "memflayer",
   "version": "0.6.4",
-  "description": "One memory every coding agent shares: project Facts, confirmed Skills and a relay of each other's work, in plain files, for Claude Code, Codex, Cursor and Antigravity.",
+  "description": "One memory every coding agent shares: project Facts, confirmed Skills and a relay of each other's work, in plain files, for Claude Code, Codex, Cursor, Antigravity and Devin.",
   "keywords": [
     "memory",
     "relay",
@@ -10,7 +10,8 @@
     "claude-code",
     "codex",
     "cursor",
-    "antigravity"
+    "antigravity",
+    "devin"
   ],
   "homepage": "https://github.com/jesselei1102-hue/memflayer",
   "repository": {

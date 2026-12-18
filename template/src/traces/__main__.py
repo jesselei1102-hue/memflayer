@@ -34,7 +34,9 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
     listing = sub.add_parser("list", help="recent runs, newest first")
     listing.add_argument("--last", type=int, default=20)
     listing.add_argument("--since", type=date.fromisoformat, help="YYYY-MM-DD")
-    listing.add_argument("--harness", choices=("codex", "claude", "cursor", "antigravity"))
+    listing.add_argument(
+        "--harness", choices=("codex", "claude", "cursor", "antigravity", "devin")
+    )
     show = sub.add_parser("show", help="one run in full")
     show.add_argument("run_id", help="the run id, or the start of it")
     summary = sub.add_parser("summary", help="runs, tokens and quota over a period")

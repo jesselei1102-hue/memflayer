@@ -1,4 +1,4 @@
-"""Normalize Codex, Claude Code and Antigravity hook payloads into the Cursor-shaped Trace path."""
+"""Normalize Codex, Claude Code, Antigravity and Devin payloads into the Cursor Trace path."""
 
 from __future__ import annotations
 
@@ -15,25 +15,31 @@ _PATCH_FILE = re.compile(
 _READ_TOOLS = frozenset(
     {
         "Read",
+        "read",
         "read_file",
         "ReadFile",
         "view_file",
         "View",
+        "notebook_read",
     }
 )
 # Claude Code and Codex name their shell tool Bash (Codex's unified exec matches as Bash
-# too); Antigravity names its shell tool run_command; Cursor sends afterShellExecution itself.
-_SHELL_TOOLS = frozenset({"Bash", "exec_command", "run_command"})
+# too); Antigravity names its shell tool run_command; Devin names its shell tool exec;
+# Cursor sends afterShellExecution itself.
+_SHELL_TOOLS = frozenset({"Bash", "exec", "exec_command", "run_command"})
 _EDIT_TOOLS = frozenset(
     {
         "apply_patch",
         "Edit",
         "Write",
+        "edit",
+        "write",
         "edit_file",
         "write_file",
         "replace_file_content",
         "multi_replace_file_content",
         "write_to_file",
+        "notebook_edit",
     }
 )
 _USER_REQUEST = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL)
@@ -353,7 +359,15 @@ def _paths_from_apply_patch(tool_input: Any) -> list[str]:
 def _file_path_from_input(tool_input: Any) -> str | None:
     if not isinstance(tool_input, Mapping):
         return None
-    for key in ("file_path", "path", "target_file", "Path", "TargetFile", "AbsolutePath"):
+    for key in (
+        "file_path",
+        "path",
+        "target_file",
+        "Path",
+        "TargetFile",
+        "AbsolutePath",
+        "notebook_path",
+    ):
         value = tool_input.get(key)
         if value:
             return str(value)

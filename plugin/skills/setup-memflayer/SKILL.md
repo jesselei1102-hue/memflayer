@@ -9,7 +9,7 @@ The folder is the one this session was opened in. Its files stay the operator's:
 
 1. **Goal.** Ask the operator one question: what is this workspace for? Take their answer in their own words. When Goal.md here already holds a goal, skip the question. When they would rather decide later, go on without one; the agent asks before its first task.
 
-2. **Run setup.** From the folder, run this skill's script with the harness you are: `claude` for Claude Code, `codex` for Codex, `cursor` for Cursor, `antigravity` for Antigravity, and `other` for any other agent. `other` is rules only: you get the Goal, Memory and Skills through `AGENTS.md`, but your sessions are not recorded, so no Trace, Journal or relay comes from you.
+2. **Run setup.** From the folder, run this skill's script with the harness you are: `claude` for Claude Code, `codex` for Codex, `cursor` for Cursor, `antigravity` for Antigravity, `devin` for Devin, and `other` for any other agent. `other` is rules only: you get the Goal, Memory and Skills through `AGENTS.md`, but your sessions are not recorded, so no Trace, Journal or relay comes from you.
 
    ```
    python3 "<this skill's folder>/scripts/setup.py" . --harness <harness> --goal "<the operator's words>"

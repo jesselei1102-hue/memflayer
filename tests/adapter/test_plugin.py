@@ -51,7 +51,7 @@ def test_the_skill_is_named_as_its_folder_and_names_each_harness() -> None:
     front = re.match(r"---\n(.*?)\n---\n", text, re.S)
     assert front is not None
     assert "name: setup-memflayer" in front.group(1).splitlines()
-    for harness in ("claude", "codex", "cursor", "antigravity", "other"):
+    for harness in ("claude", "codex", "cursor", "antigravity", "devin", "other"):
         assert f"`{harness}`" in text
 
 

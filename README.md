@@ -4,7 +4,7 @@
 
 [![checks](https://github.com/jesselei1102-hue/memflayer/actions/workflows/checks.yml/badge.svg)](https://github.com/jesselei1102-hue/memflayer/actions/workflows/checks.yml)
 
-MIT · Works with Cursor, Codex, Claude Code, and Antigravity
+MIT · Works with Cursor, Codex, Claude Code, Antigravity, and Devin
 
 <p align="center">
   <picture>
@@ -17,7 +17,7 @@ memflayer makes an AI assistant **remember your project** and **reuse ways of wo
 
 You keep using the chat tool you already have. memflayer is a folder of conventions plus a thin adapter: open the folder, talk in plain language, correct facts when something is wrong, and say yes or no when the assistant offers something to keep.
 
-Switch tools in the middle of a task: when Codex runs out of quota, open Claude Code, Cursor, or Antigravity in the same folder and say "continue". The next agent sees what the last one asked, did and left, and picks up from there.
+Switch tools in the middle of a task: when Codex runs out of quota, open Claude Code, Cursor, Antigravity, or Devin in the same folder and say "continue". The next agent sees what the last one asked, did and left, and picks up from there.
 
 ## What it looks like
 
@@ -47,6 +47,7 @@ Which agents will you open here? (arrows, space to tick, a for all, enter)
   [x] Codex
   [ ] Cursor  (not found here)
   [ ] Antigravity  (not found here)
+  [ ] Devin  (not found here)
   [ ] Other agent (rules only)
 
 What is this workspace for? (Enter to decide later) Build a web app that makes a color palette from a photo
@@ -78,7 +79,7 @@ Tell it something once, such as "use pnpm, not npm", and Codex knows it in the n
 npx skills add jesselei1102-hue/memflayer -g
 ```
 
-It installs the `setup-memflayer` skill into the agents you pick. Then open a session in any folder and run `/setup-memflayer` (or say "set up memflayer here"): the agent asks what the workspace is for and sets up the folder the session is open in. Without `-g`, the skill goes into the current folder only. Any agent works. In Claude Code, Codex, Cursor and Antigravity, memflayer also records each session through hooks, so the next agent can continue from it. Any other agent gets the rules only: the Goal, Memory and Skills work through `AGENTS.md`, but its sessions are not recorded. The skill fetches the runtime with `npx`, so it needs Node.js.
+It installs the `setup-memflayer` skill into the agents you pick. Then open a session in any folder and run `/setup-memflayer` (or say "set up memflayer here"): the agent asks what the workspace is for and sets up the folder the session is open in. Without `-g`, the skill goes into the current folder only. Any agent works. In Claude Code, Codex, Cursor, Antigravity and Devin, memflayer also records each session through hooks, so the next agent can continue from it. Any other agent gets the rules only: the Goal, Memory and Skills work through `AGENTS.md`, but its sessions are not recorded. The skill fetches the runtime with `npx`, so it needs Node.js.
 
 **As a plugin.** Add it to your agent, open the folder you want to work in, and run the setup skill there:
 
@@ -99,7 +100,7 @@ uv tool install git+https://github.com/jesselei1102-hue/memflayer
 memflayer setup ~/my-workspace --harness claude --goal "what it is for"
 ```
 
-`--harness` is `claude`, `codex`, `cursor`, `antigravity`, or `other` (any other agent that reads `AGENTS.md`: rules only, sessions not recorded). Codex, Cursor, and Antigravity read the generated `AGENTS.md`; Claude Code reads it through `CLAUDE.md`. `setup` makes a new folder a workspace (`memflayer init`) and brings one already set up up to date (`memflayer materialize`). Every run ends with a **preflight** that checks the workspace can actually run, and names the command for anything missing (`memflayer preflight <dir>` anytime).
+`--harness` is `claude`, `codex`, `cursor`, `antigravity`, `devin`, or `other` (any other agent that reads `AGENTS.md`: rules only, sessions not recorded). Codex, Cursor, Antigravity and Devin read the generated `AGENTS.md`; Claude Code reads it through `CLAUDE.md`. `setup` makes a new folder a workspace (`memflayer init`) and brings one already set up up to date (`memflayer materialize`). Every run ends with a **preflight** that checks the workspace can actually run, and names the command for anything missing (`memflayer preflight <dir>` anytime).
 
 To refresh a workspace for every harness after an upgrade: `memflayer materialize <dir> --harness all`.
 
@@ -141,7 +142,7 @@ Nothing becomes a kept procedure without your confirmation. Guesswork stays *pro
 
 **What it's not:**
 
-- **Not a new agent runtime.** The LLM loop stays in Cursor / Codex / Claude Code / Antigravity.
+- **Not a new agent runtime.** The LLM loop stays in Cursor / Codex / Claude Code / Antigravity / Devin.
 - **Not an SDK-first product.** Files and chat are the surface; programmers can dig into `src/`, operators don't have to.
 
 ## What's in a workspace

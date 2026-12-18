@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "memflayer"
 version = "0.6.4"
-description = "One memory every coding agent shares: plain-file project memory, relay and Skills for Claude Code, Codex, Cursor and Antigravity"
+description = "One memory every coding agent shares: plain-file project memory, relay and Skills for Claude Code, Codex, Cursor, Antigravity and Devin"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"

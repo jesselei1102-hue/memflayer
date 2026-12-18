@@ -24,6 +24,7 @@ const HARNESSES = [
   { id: "codex", name: "Codex", home: [".codex"] },
   { id: "cursor", name: "Cursor", home: [".cursor"] },
   { id: "antigravity", name: "Antigravity", home: [".gemini", "antigravity"] },
+  { id: "devin", name: "Devin", home: [".config", "devin"] },
   // Any agent without a hook adapter: AGENTS.md only, so its sessions are not recorded.
   { id: "other", name: "Other agent (rules only)", rulesOnly: true },
 ];
@@ -298,7 +299,7 @@ function main() {
     }
     process.stdout.write(
       "usage: memflayer                       (at a terminal: set up this folder, or add the setup skill)\n" +
-        "       memflayer setup [folder] --harness claude|codex|cursor|antigravity|other [--goal ...]\n" +
+        "       memflayer setup [folder] --harness claude|codex|cursor|antigravity|devin|other [--goal ...]\n" +
         "       memflayer --help                (every command)\n"
     );
     process.exit(2);
