@@ -139,6 +139,7 @@ def test_the_wired_command_writes_a_trace_from_a_subdirectory(tmp_path: Path) ->
 
     With a relative script path, a `cd work/x` made every later hook fail with
     "can't open file 'work/x/.claude/hooks/write-trace.py'" — found in a real run.
+    Walk-up must also work with no `CLAUDE_PROJECT_DIR` (PowerShell/cmd leave it empty).
     """
     import os
     import subprocess
@@ -149,7 +150,7 @@ def test_the_wired_command_writes_a_trace_from_a_subdirectory(tmp_path: Path) ->
     subdir.mkdir(parents=True)
     command = hook_command(workspace)
     assert command is not None
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(workspace)}
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
     events = (
         {
             "hook_event_name": "PostToolUse",
@@ -198,4 +199,30 @@ def test_rematerializing_replaces_a_relative_hook_command(tmp_path: Path) -> Non
         for entry in group["hooks"]
     ]
     assert len(commands) == 6
-    assert all("$CLAUDE_PROJECT_DIR" in command for command in commands)
+    assert all(" -c " in command and HOOK in command for command in commands)
+    assert all("$CLAUDE_PROJECT_DIR" not in command for command in commands)
+
+
+def test_rematerializing_replaces_claudes_project_dir_hook_command(tmp_path: Path) -> None:
+    """`$CLAUDE_PROJECT_DIR` collapses under PowerShell; a refresh switches to walk-up."""
+    workspace = tmp_path / "ws"
+    init_workspace(workspace, harness="claude")
+    settings = _settings(workspace)
+    legacy = f'python "$CLAUDE_PROJECT_DIR/{HOOK}"'
+    for groups in settings["hooks"].values():
+        for group in groups:
+            for entry in group["hooks"]:
+                entry["command"] = legacy
+    (workspace / ".claude" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+
+    materialize_claude(workspace)
+
+    commands = [
+        entry["command"]
+        for groups in _settings(workspace)["hooks"].values()
+        for group in groups
+        for entry in group["hooks"]
+    ]
+    assert len(commands) == 6
+    assert all(" -c " in command and HOOK in command for command in commands)
+    assert all("$CLAUDE_PROJECT_DIR" not in command for command in commands)
