@@ -217,6 +217,17 @@ def _parser() -> argparse.ArgumentParser:
         "--reject", nargs="+", metavar="ID", default=[], help="proposed → retired"
     )
     review.add_argument("--format", choices=("text", "yaml"), default="text")
+    review.add_argument(
+        "--by",
+        choices=("operator", "brain"),
+        default="operator",
+        help="who confirms: brain is a brain-mode brain confirming a worker's proposal",
+    )
+    review.add_argument(
+        "--confirmed-by",
+        choices=("brain",),
+        help="list the active Facts and Episodes a brain-mode brain confirmed",
+    )
 
     lint = sub.add_parser(
         "lint",
@@ -682,15 +693,37 @@ def _forget(parsed: argparse.Namespace) -> int:
     return 0
 
 
+def _confirmed_by(workspace: Path, who: str) -> str:
+    """Active Facts and Episodes `who` confirmed, one per line, for the operator to check."""
+    from memory.lifecycle import parse_entry, parse_episode
+
+    lines: list[str] = []
+    for path in sorted((workspace / "memory").glob("*.yaml")):
+        if path.name == "graph.yaml":
+            continue
+        entry = parse_entry(path)
+        if entry.status == "active" and entry.confirmed_by == who:
+            lines.append(f"fact:{entry.id} — {entry.rule}\n")
+    for path in sorted((workspace / "memory" / "episodes").glob("*.yaml")):
+        episode = parse_episode(path)
+        if episode.status == "active" and episode.confirmed_by == who:
+            lines.append(f"episode:{episode.id} — {episode.rule}\n")
+    return "".join(lines) or f"nothing active was confirmed by the {who}\n"
+
+
 def _review(parsed: argparse.Namespace) -> int:
     workspace: Path = parsed.workspace
     if not (workspace / "memory").is_dir():
         sys.stderr.write(f"no memory/ directory under {workspace}\n")
         return 1
 
+    if parsed.confirmed_by:
+        sys.stdout.write(_confirmed_by(workspace, parsed.confirmed_by))
+        return 0
+
     acted = False
     for raw, action, verb in (
-        (parsed.confirm, confirm, "confirmed"),
+        (parsed.confirm, lambda ws, item: confirm(ws, item, by=parsed.by), "confirmed"),
         (parsed.reject, reject, "rejected"),
     ):
         for identifier in raw:

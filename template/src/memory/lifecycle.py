@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -14,7 +16,11 @@ from memory.graph import GraphActivation, activate_graph, parse_graph, repoint_f
 from memory.text import RESEMBLES, resemblance, sentence_key, slug
 
 _FIELDS = ("id", "rule", "scope", "author", "status", "created_at", "source_run")
-_OPTIONAL_FIELDS = ("fact_key", "effective_from", "effective_to", "tags", "said", "heard")
+_OPTIONAL_FIELDS = (
+    "fact_key", "effective_from", "effective_to", "tags", "said", "heard", "confirmed_by"
+)
+CONFIRMERS = ("operator", "brain")
+"""Who may confirm a proposal. Only a brain-mode brain's confirmation is recorded."""
 _SCOPES = frozenset({"task", "project"})
 _AUTHORS = frozenset({"human", "agent"})
 _STATUSES = frozenset({"proposed", "active", "retired"})
@@ -39,6 +45,8 @@ class MemoryEntry:
     heard: str | None = None
     """The operator's message as the prompt hook staged it, when `said` came from it and
     differs: the harness's record beside the agent's quote."""
+    confirmed_by: str | None = None
+    """`brain` when a brain-mode brain confirmed it; absent when the operator did."""
 
     @property
     def effective_fact_key(self) -> str:
@@ -69,6 +77,7 @@ def record_entry(
     tags: Sequence[str] | None = None,
     said: str | None = None,
     heard: str | None = None,
+    new: bool = False,
 ) -> MemoryEntry:
     """Write a Memory entry. Human-authored facts enter active; agent-inferred stay proposed."""
     status = "active" if author == "human" else "proposed"
@@ -94,7 +103,7 @@ def record_entry(
     if heard is not None:
         payload["heard"] = heard
     entry = _from_mapping(payload)
-    _write(destination, entry)
+    _write(destination, entry, new=new)
     return entry
 
 
@@ -245,22 +254,30 @@ def _write_fact(
                 entry=updated, path=path, existing=True, said_before=current.said or ""
             )
 
-    identifier = _new_fact_id(memory_dir, {entry.id for _, entry in facts}, fact_key, clock, rule)
-    destination = memory_dir / f"{identifier}.yaml"
-    entry = record_entry(
-        destination,
-        id=identifier,
-        rule=rule,
-        scope=scope,
-        author=author,
-        # Milliseconds: two Facts said in one second must still say which came first.
-        created_at=clock.isoformat(timespec="milliseconds"),
-        source_run=source_run,
-        fact_key=fact_key,
-        tags=tags or None,
-        said=(said or "").strip() or None,
-        heard=heard,
-    )
+    taken = {entry.id for _, entry in facts}
+    while True:
+        identifier = _new_fact_id(memory_dir, taken, fact_key, clock, rule)
+        destination = memory_dir / f"{identifier}.yaml"
+        try:
+            entry = record_entry(
+                destination,
+                id=identifier,
+                rule=rule,
+                scope=scope,
+                author=author,
+                # Milliseconds: two Facts said in one second must still say which came first.
+                created_at=clock.isoformat(timespec="milliseconds"),
+                source_run=source_run,
+                fact_key=fact_key,
+                tags=tags or None,
+                said=(said or "").strip() or None,
+                heard=heard,
+                new=True,
+            )
+        except FileExistsError:  # another process took this id between check and write
+            taken.add(identifier)
+            continue
+        break
     superseded: tuple[MemoryEntry, ...] = ()
     if fact_key and entry.status == "active":
         superseded = supersede_fact_key(memory_dir, fact_key, keep_id=identifier)
@@ -321,14 +338,16 @@ def _new_fact_id(
     return identifier
 
 
-def confirm_entry(path: Path) -> MemoryEntry:
-    """Operator confirmation: update the status field from proposed to active."""
+def confirm_entry(path: Path, *, by: str = "operator") -> MemoryEntry:
+    """Confirmation: proposed → active. A brain-mode brain's is recorded as `confirmed_by`."""
+    if by not in CONFIRMERS:
+        raise ValueError(f"confirmed by {by!r}: only {' or '.join(CONFIRMERS)}")
     current = parse_entry(path)
     if current.status == "retired":
         raise ValueError("retired Memory entries cannot become active")
     if current.status == "active":
         return current
-    confirmed = replace(current, status="active")
+    confirmed = replace(current, status="active", confirmed_by="brain" if by == "brain" else None)
     _write(path, confirmed)
     return confirmed
 
@@ -380,6 +399,8 @@ class Episode:
     author: str
     status: str
     promoted_to: str | None = None
+    confirmed_by: str | None = None
+    """`brain` when a brain-mode brain confirmed it; absent when the operator did."""
 
 
 _EPISODE_FIELDS = ("id", "rule", "observed_at", "source_run", "author", "status")
@@ -609,14 +630,16 @@ def record_episode(
     return episode
 
 
-def confirm_episode(path: Path) -> Episode:
-    """Operator confirmation: update an Episode from proposed to active."""
+def confirm_episode(path: Path, *, by: str = "operator") -> Episode:
+    """Confirmation: an Episode from proposed to active, recording a brain's as `confirmed_by`."""
+    if by not in CONFIRMERS:
+        raise ValueError(f"confirmed by {by!r}: only {' or '.join(CONFIRMERS)}")
     current = parse_episode(path)
     if current.status == "retired":
         raise ValueError("retired Episodes cannot become active")
     if current.status == "active":
         return current
-    confirmed = replace(current, status="active")
+    confirmed = replace(current, status="active", confirmed_by="brain" if by == "brain" else None)
     _write_episode(path, confirmed)
     return confirmed
 
@@ -777,15 +800,19 @@ def _episode_from_mapping(payload: dict[str, Any]) -> Episode:
         author=author,
         status=status,
         promoted_to=promoted_to,
+        confirmed_by=(
+            None if payload.get("confirmed_by") in (None, "") else str(payload["confirmed_by"])
+        ),
     )
 
 
 def _write_episode(path: Path, episode: Episode) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = asdict(episode)
-    if payload.get("promoted_to") in (None, ""):
-        payload.pop("promoted_to", None)
-    path.write_text(yaml.safe_dump(payload, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    for name in ("promoted_to", "confirmed_by"):
+        if payload.get(name) in (None, ""):
+            payload.pop(name, None)
+    _write_whole(path, yaml.safe_dump(payload, sort_keys=False, allow_unicode=True))
 
 
 def _parse_optional_timestamp(value: Any, *, field: str) -> str | None:
@@ -854,12 +881,34 @@ def _from_mapping(payload: dict[str, Any]) -> MemoryEntry:
         tags=tags,
         said=None if payload.get("said") in (None, "") else str(payload["said"]),
         heard=None if payload.get("heard") in (None, "") else str(payload["heard"]),
+        confirmed_by=(
+            None if payload.get("confirmed_by") in (None, "") else str(payload["confirmed_by"])
+        ),
     )
 
 
-def _write(path: Path, entry: MemoryEntry) -> None:
+def _write(path: Path, entry: MemoryEntry, *, new: bool = False) -> None:
+    """Write whole or not at all: brain-mode workers read and write Memory at once.
+
+    `new` claims the file name: it raises FileExistsError when another process took it.
+    """
     payload = asdict(entry)
     for name in _OPTIONAL_FIELDS:
         if payload.get(name) in (None, (), []):
             payload.pop(name, None)
-    path.write_text(yaml.safe_dump(payload, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    _write_whole(path, yaml.safe_dump(payload, sort_keys=False, allow_unicode=True), new=new)
+
+
+def _write_whole(path: Path, text: str, *, new: bool = False) -> None:
+    """A reader sees the old file or the new one, never half of one."""
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        if new:
+            os.link(temporary, path)  # fails if the name is taken, unlike a rename
+        else:
+            os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)

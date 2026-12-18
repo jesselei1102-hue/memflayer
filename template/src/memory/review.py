@@ -143,14 +143,19 @@ def _everything(workspace: Path) -> list[Item]:
     return found
 
 
-def confirm(workspace: Path, item: Pending) -> tuple[MemoryEntry, ...]:
-    """proposed → active. Returns the Facts a confirmed Fact replaced, if any."""
+def confirm(workspace: Path, item: Pending, *, by: str = "operator") -> tuple[MemoryEntry, ...]:
+    """proposed → active. Returns the Facts a confirmed Fact replaced, if any.
+
+    `by="brain"`: a brain-mode brain confirms a worker's proposal (Facts and Episodes only).
+    """
+    if by == "brain" and item.kind not in ("fact", "episode"):
+        raise ValueError(f"--by brain confirms Facts and Episodes only, not {item.kind}:{item.id}")
     if item.kind == "fact":
-        entry = confirm_entry(_fact_path(workspace, item.id))
+        entry = confirm_entry(_fact_path(workspace, item.id), by=by)
         if entry.fact_key:
             return supersede_fact_key(workspace / "memory", entry.fact_key, keep_id=entry.id)
     elif item.kind == "episode":
-        confirm_episode(_episode_path(workspace, item.id))
+        confirm_episode(_episode_path(workspace, item.id), by=by)
     elif item.kind == "entity" or item.kind == "edge":
         confirm_graph_item(workspace / "memory" / "graph.yaml", kind=item.kind, id=item.id)
     elif item.kind == "skill":
