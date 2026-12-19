@@ -1,7 +1,4 @@
 
-
-https://github.com/user-attachments/assets/4456c2fe-d291-4414-a99f-3471837b0300
-
 # memflayer
 
 **English** | [简体中文](./README.zh-CN.md)
