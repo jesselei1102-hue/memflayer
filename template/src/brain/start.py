@@ -16,6 +16,12 @@ from brain.roster import cli_path, wired
 from brain.sprint import Sprint, find_task, read_json, set_state, task_state
 
 
+def task_head(sprint: Sprint, task_id: str) -> str:
+    """The commit the task branch points at now ("" when it does not exist)."""
+    return git.run_git(sprint.target, "rev-parse", "--verify", "--quiet",
+                       f"refs/heads/{sprint.task_branch(task_id)}", check=False)
+
+
 class StartRefused(Exception):
     """The run cannot start; the message says why in one line."""
 
@@ -46,6 +52,7 @@ def start(
     *,
     harness: str | None = None,
     force: bool = False,
+    note: str | None = None,
     time_limit_min: float = runner.DEFAULT_LIMIT_MIN,
     command: Callable[..., list[str]] | None = None,
     installed: Callable[[str], bool] | None = None,
@@ -75,6 +82,11 @@ def start(
     run = runner.run_id(task_id, role, n)
 
     if role == "coder":
+        holding = [r for r in live if r.get("task") == task_id and r.get("role") == "coder"]
+        if holding:
+            raise StartRefused(
+                f"task {task_id} has a live coder run {holding[0]['run']}; stop it first with "
+                f"`./mem brain stop {task_id}`, then start the next coder")
         folder = sprint.brain_root / f"{harness}-coder"
         if any(Path(str(r.get("folder"))) == folder for r in live):
             raise StartRefused(f"{folder.name} is busy with a live run; one writer per folder")
@@ -84,7 +96,7 @@ def start(
             folders.switch_task(folder, sprint.task_branch(task_id), sprint.branch)
         except (folders.FolderBusy, git.GitError) as error:
             raise StartRefused(str(error)) from error
-        text = prompts.coder(task, sprint)
+        text = prompts.coder(task, sprint, note=note, round_n=n)
         cwd = folder
         new_state = "coding"
     else:
@@ -96,6 +108,9 @@ def start(
         result = read_json(gate_path)
         if not (isinstance(result, dict) and result.get("passed")) or not diff_path.is_file():
             raise StartRefused(f"task {task_id} has no gate pass yet: run `./mem brain gate {task_id}`")
+        if result.get("commit") != task_head(sprint, task_id):
+            raise StartRefused(f"task {task_id} changed after its gate passed; run "
+                               f"`./mem brain gate {task_id}` again before the audit")
         if any(r.get("task") == task_id and r.get("role") == "auditor" for r in live):
             raise StartRefused(f"task {task_id} already has a live auditor")
         text = prompts.auditor(task, sprint, diff_path, gate_path, Path(str(result["folder"])))

@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Literal
 
 from brain import git
-from brain.sprint import Sprint, add_failure, find_task, load_tasks, read_state, set_state, task_state
+from brain.sprint import Sprint, add_failure, read_json, find_task, load_tasks, read_state, set_state, task_state
 
 
 class MergeRefused(Exception):
@@ -23,6 +23,13 @@ def merge(sprint: Sprint, task_id: str) -> tuple[Literal["merged", "conflict"], 
     if state != "passed":
         raise MergeRefused(f"task {task_id} is {state}; only a task that passed its audit merges")
     tree, branch = sprint.sprint_tree, sprint.task_branch(task_id)
+    checked = read_json(sprint.folder / "gate" / f"{task_id}.json")
+    gated = checked.get("commit") if isinstance(checked, dict) and checked.get("passed") else None
+    head = git.run_git(sprint.target, "rev-parse", "--verify", "--quiet",
+                       f"refs/heads/{branch}", check=False)
+    if not gated or gated != head:
+        raise MergeRefused(f"{branch} is not the commit its gate passed; gate and audit "
+                           f"it again before merging")
     if git.run_git(tree, "status", "--porcelain"):
         raise MergeRefused(f"{tree} has uncommitted changes; clean it before merging")
     try:

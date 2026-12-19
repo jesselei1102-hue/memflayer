@@ -60,6 +60,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     warn_if_foreign_runtime(Path(workspace or "."), "memory")
     if parsed.command == "export-graph":
         return _export_graph(parsed)
+    if parsed.command in ("remember", "review") and _worker_may_not(parsed):
+        return 1
     if parsed.command == "remember":
         return _remember(parsed)
     if parsed.command == "propose":
@@ -284,6 +286,19 @@ def _lint(parsed: argparse.Namespace) -> int:
         sys.stdout.write(report.render())
     # Consolidation is a judgement the operator makes; only defects gate a build.
     return 1 if (parsed.strict and report.has_hygiene) else 0
+
+
+def _worker_may_not(parsed: argparse.Namespace) -> bool:
+    """A brain-mode worker proposes; it never makes anything active. True when refused."""
+    run = os.environ.get("MEMFLAYER_WORKER")
+    deciding = parsed.command == "remember" or getattr(parsed, "confirm", None) or getattr(
+        parsed, "reject", None)
+    if run and deciding:
+        sys.stderr.write(
+            f"this is brain-mode worker run {run}: a worker proposes "
+            f"({command('memory propose fact')}); only the operator or the brain confirms\n")
+        return True
+    return False
 
 
 def _remember(parsed: argparse.Namespace) -> int:

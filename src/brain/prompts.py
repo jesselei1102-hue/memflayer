@@ -12,7 +12,23 @@ def _checks(task: dict[str, Any]) -> str:
     return "\n".join(f"- {check}" for check in task.get("acceptance") or [])
 
 
-def coder(task: dict[str, Any], sprint: Sprint) -> str:
+def _retry(task: dict[str, Any], sprint: Sprint, note: str | None, round_n: int) -> str:
+    if round_n <= 1 and not note:
+        return ""
+    lines = [f"\nThis is round {round_n}. Read why the last round did not pass:"]
+    for name, path in (("gate result", sprint.folder / "gate" / f"{task['id']}.json"),
+                       ("audit", sprint.folder / "audits" / f"{task['id']}.md")):
+        if path.is_file():
+            lines.append(f"- {name}: {path}")
+    if note:
+        lines.append(f"The brain's note: {note.strip()}")
+    lines.append(f"If you are told to, merge {sprint.branch} into this branch and resolve the "
+                 "conflicts; that is allowed.")
+    return "\n".join(lines) + "\n"
+
+
+def coder(task: dict[str, Any], sprint: Sprint, *, note: str | None = None,
+          round_n: int = 1) -> str:
     data = load_tasks(sprint)
     setup = task.get("setup") or data.get("setup") or "(none)"
     test = task.get("test") or data.get("test") or "(none)"
@@ -26,7 +42,7 @@ Acceptance checks (the auditor checks the change against these):
 
 Setup command: {setup}
 Test command: {test}
-
+{_retry(task, sprint, note, round_n)}
 Rules:
 - Work in this folder only. Write tests first where there is behaviour to test.
 - Commit on the current branch when done; if your sandbox blocks git, leave the changes and

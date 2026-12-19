@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
     go.add_argument("--role", choices=("coder", "auditor"), required=True)
     go.add_argument("--harness", choices=HARNESSES, help="default: the task's coder or auditor")
     go.add_argument("--force", action="store_true", help="send a hard case to a worker again")
+    go.add_argument("--note", help="what the coder must fix this round (gate, audit, conflict)")
     go.add_argument("--time-limit", type=float, default=DEFAULT_LIMIT_MIN, help="minutes")
     follow = sub.add_parser("wait", help="wait for a run to end, then act: gate, verdict")
     follow.add_argument("--timeout", type=float, default=240, help="seconds (default 240)")
@@ -69,7 +70,7 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
         if args.command == "start":
             sprint = current_sprint(here, args.sprint)
             run = start(sprint, args.task, args.role, harness=args.harness, force=args.force,
-                        time_limit_min=args.time_limit)
+                        note=args.note, time_limit_min=args.time_limit)
             sys.stdout.write(f"started {run}; follow it with `./mem brain wait`\n")
             for folder, missing in codex_needs(sprint.brain_root).items():
                 sys.stdout.write(

@@ -62,7 +62,7 @@ def _finish(sprint, run: str) -> dict:
 def test_second_start_on_busy_folder_refused(sprint) -> None:
     run = _start(sprint)
     try:
-        with pytest.raises(st.StartRefused, match="busy"):
+        with pytest.raises(st.StartRefused, match="live coder run"):
             _start(sprint)
         assert read_state(sprint)["A"]["state"] == "coding"
     finally:

@@ -56,6 +56,29 @@ def _pid_alive(pid: Any) -> bool:
     return True
 
 
+def _command_of(pid: Any) -> str:
+    if not _pid_alive(pid):
+        return ""
+    done = subprocess.run(["ps", "-o", "command=", "-p", str(pid)],
+                          capture_output=True, text=True, check=False)
+    return done.stdout.strip()
+
+
+def _runner_pid(run: dict[str, Any]) -> int | None:
+    """The run's runner pid, only while that pid still runs this run's runner (pids get reused)."""
+    pid = run.get("pid")
+    command = _command_of(pid)
+    return int(pid) if "brain.runner" in command and str(run.get("run")) in command else None
+
+
+def _child_pid(run: dict[str, Any]) -> int | None:
+    """The harness's pid, only while that pid still runs the harness's command."""
+    child, argv = run.get("child"), run.get("argv") or [""]
+    command = _command_of(child)
+    name = Path(str(argv[0])).name
+    return int(child) if name and name in command else None
+
+
 def alive(run: dict[str, Any]) -> bool:
     """The run has not ended and its runner or harness still exists.
 
@@ -66,7 +89,7 @@ def alive(run: dict[str, Any]) -> bool:
         return False
     if run.get("pid") is None:
         return time.time() - float(run.get("started") or 0) < _STARTING_S
-    return _pid_alive(run.get("pid")) or _pid_alive(run.get("child"))
+    return _runner_pid(run) is not None or _child_pid(run) is not None
 
 
 def spawn(
@@ -90,6 +113,9 @@ def spawn(
     })
     src = str(Path(__file__).resolve().parents[1])
     env = dict(os.environ)
+    path_data = read_run(path)
+    path_data["pythonpath"] = env.get("PYTHONPATH")
+    write_json(path, path_data)
     env["PYTHONPATH"] = os.pathsep.join(p for p in (src, env.get("PYTHONPATH", "")) if p)
     process = subprocess.Popen(
         [sys.executable, "-m", "brain.runner", str(path)],
@@ -109,11 +135,10 @@ def stop_run(sprint: Sprint, run: str) -> bool:
     while time.time() < end and (data.get("pid") is None or data.get("child") is None):
         time.sleep(0.05)  # just spawned: wait until the runner has started the harness
         data = read_run(path)
-    for key in ("pid", "child"):
-        pid = data.get(key)
-        if _pid_alive(pid):
+    for pid in (_runner_pid(data), _child_pid(data)):
+        if pid is not None:
             try:
-                os.killpg(int(pid), signal.SIGTERM)
+                os.killpg(pid, signal.SIGTERM)
             except (ProcessLookupError, PermissionError):
                 pass
     end = time.time() + _GRACE_S * 2
@@ -164,6 +189,23 @@ def _resolve(argv: list[str]) -> list[str]:
     return argv
 
 
+def _worker_env(data: dict[str, Any]) -> dict[str, str]:
+    """The harness's environment: marked as a worker, without the brain's session id or path.
+
+    `MEMFLAYER_WORKER` makes `./mem memory review --confirm` and `remember` refuse. The
+    brain's own session ids would make a worker's `./mem` calls look like the brain's.
+    """
+    from journal.relay import CALLER_ENV
+
+    env = {k: v for k, v in os.environ.items() if k not in CALLER_ENV}
+    env["MEMFLAYER_WORKER"] = str(data["run"])
+    if data.get("pythonpath"):
+        env["PYTHONPATH"] = str(data["pythonpath"])
+    else:
+        env.pop("PYTHONPATH", None)
+    return env
+
+
 def run(path: Path) -> int:
     data = read_run(path)
     data["pid"] = os.getpid()
@@ -184,7 +226,8 @@ def run(path: Path) -> int:
         code = -1
         try:
             child = subprocess.Popen(_resolve(argv), cwd=data["folder"], stdin=subprocess.DEVNULL,
-                                     stdout=out, stderr=err, start_new_session=True)
+                                     stdout=out, stderr=err, start_new_session=True,
+                                     env=_worker_env(data))
         except OSError as error:
             err.write(f"could not start {argv[0]}: {error}\n".encode())
             child, code = None, 127

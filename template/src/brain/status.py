@@ -39,7 +39,7 @@ def describe_stop(run: dict[str, Any]) -> str:
 
 
 _VERDICT = re.compile(r"^[\s*#`_]*(PASS|FAIL)[\s*`_.:]*$")
-_GLUED = re.compile(r"[.!?:][\s*`_]*(PASS|FAIL)[\s*`_.:]*$")
+_GLUED = re.compile(r"[.!?]\**(PASS|FAIL)\**$")
 
 
 def verdict(reply: str) -> str | None:
@@ -100,9 +100,13 @@ def wait(sprint: Sprint, *, timeout_s: float = 240, poll_s: float = 5) -> list[s
         if new:
             lines: list[str] = []
             for run in new:
-                lines += _act(sprint, run)
-                seen.add(str(run["run"]))
-            write_json(_seen_path(sprint), sorted(seen))
+                seen.add(str(run["run"]))  # recorded before acting: never acted on twice
+                write_json(_seen_path(sprint), sorted(seen))
+                try:
+                    lines += _act(sprint, run)
+                except Exception as error:  # a broken git or gate must not lose the others
+                    lines.append(f"{run['run']}: could not act on its end: {error}; "
+                                 f"run `./mem brain gate {run.get('task')}` or look yourself")
             return lines
         live = [str(r["run"]) for r in found if runner.alive(r)]
         if not live:

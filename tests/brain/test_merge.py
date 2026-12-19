@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from brain import merge as bm
-from brain.sprint import read_state, start_sprint, write_state
+from brain.sprint import read_state, start_sprint, write_json, write_state
 from tests.brain.test_sprint import _git, make_repo
 
 
@@ -33,6 +33,8 @@ def _task_commit(sprint, task: str, text: str) -> None:
     _git(repo, "worktree", "add", "-q", str(tree), branch)
     (tree / "a.py").write_text(text, encoding="utf-8")
     _git(tree, "commit", "-qam", f"task {task}")
+    write_json(sprint.folder / "gate" / f"{task}.json",
+               {"passed": True, "commit": _git(tree, "rev-parse", "HEAD")})  # what the gate tested
 
 
 def test_merge_requires_passed(sprint) -> None:

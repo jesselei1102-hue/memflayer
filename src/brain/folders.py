@@ -54,8 +54,8 @@ def _copy_wiring(main: Path, folder: Path, harness: str) -> None:
     shutil.copy2(main / home / config, folder / home / config)
     if (main / home / "hooks").is_dir():
         shutil.copytree(main / home / "hooks", folder / home / "hooks", dirs_exist_ok=True)
-    for name in rules:
-        if (main / name).is_file():
+    for name in rules:  # a rule file the target repo has is its own: keep it
+        if (main / name).is_file() and not (folder / name).exists():
             shutil.copy2(main / name, folder / name)
 
 
