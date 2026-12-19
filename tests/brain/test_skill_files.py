@@ -25,8 +25,6 @@ def test_workspace_carries_the_brain_procedure_and_worker_rule(tmp_path: Path) -
     ws = tmp_path / "ws"
     assert "./mem brain start-sprint" in (ws / "skills" / "builtin" / "brain.md").read_text()
     assert "`brain`" in (ws / "skills" / "builtin" / "_routing.md").read_text()
-    agents = (ws / "AGENTS.md").read_text(encoding="utf-8")
-    assert '10. **Worker.** When a turn\'s instruction begins with `<agent-message from="brain"`' in agents
     assert (ws / "src" / "brain" / "__main__.py").is_file()
 
 
@@ -43,3 +41,26 @@ def test_every_brain_command_in_the_skill_exists() -> None:
             main([command, "--help"])
         except SystemExit as done:
             assert done.code == 0, command
+
+
+def test_worker_rules_travel_in_the_prompts(tmp_path: Path) -> None:
+    """System.md has no room (1000 words); each worker's prompt carries its rules instead."""
+    import yaml
+
+    from brain import prompts
+    from brain.sprint import start_sprint
+    from tests.brain.test_sprint import make_repo
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    sprint = start_sprint(ws, "T", make_repo(tmp_path / "proj"))
+    task = {"id": "A", "goal": "g", "acceptance": ["c"], "coder": "codex", "auditor": "claude"}
+    (sprint.folder / "tasks.yaml").write_text(
+        yaml.safe_dump({"topic": "T", "target": str(sprint.target), "tasks": [task]}),
+        encoding="utf-8")
+    coder = prompts.coder(task, sprint)
+    for rule in ("Do not ask the operator", "Do not push", "memory propose", "report for the brain"):
+        assert rule in coder
+    auditor = prompts.auditor(task, sprint, Path("d"), Path("g"), Path("f"))
+    for rule in ("Do not edit any file", "Do not write Memory", "exactly PASS or FAIL"):
+        assert rule in auditor
