@@ -101,6 +101,26 @@ def materialize_claude(workspace: Path) -> None:
 
     settings_path = workspace / ".claude" / "settings.json"
     write_config(settings_path, merge_hooks(read_config(settings_path)))
+    write_brain_skill(workspace)
+
+
+BRAIN_SKILL = """---
+name: brain
+description: Brain mode. Plan a sprint and send its tasks to background workers on other harnesses (coders and auditors), then follow, audit and merge. Use when the operator asks for brain mode or /brain.
+---
+
+<!-- written by memflayer; it points to the workspace's own procedure -->
+Read `skills/builtin/brain.md` in this workspace and follow it.
+"""
+
+
+def write_brain_skill(workspace: Path) -> None:
+    """`.claude/skills/brain/SKILL.md`, so Claude Code offers /brain. An operator's own is kept."""
+    path = workspace / ".claude" / "skills" / "brain" / "SKILL.md"
+    if path.exists() and "written by memflayer" not in path.read_text(encoding="utf-8"):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(BRAIN_SKILL, encoding="utf-8")
 
 
 def merge_hooks(settings: dict[str, Any]) -> dict[str, Any]:

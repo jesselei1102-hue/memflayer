@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Brain mode, slice 1.** One agent, the brain, plans a sprint and sends its tasks to workers on other harnesses: a coder writes the change in a folder of its own, a gate runs the setup and tests without model tokens, an auditor on another harness reads the change against acceptance checks written before any coding, and the brain merges what passed into the sprint branch `brain/<topic>`. Commands: `./mem brain start-sprint | roster | start | wait | gate | status | result | stop | merge`; the procedure is `skills/builtin/brain.md` (`/brain` in Claude Code). Workers run in the background, in fixed worktrees beside the target repo (`<repo>.brain/<harness>-coder`), and record into the main workspace's one Journal and Memory through a `.memflayer-main` pointer. Their sessions are marked automatic: they never become your Facts and never show as your previous work. A worker out of usage hands its branch to the backup harness. Nothing pushes, and nothing touches your main branch; the last merge prints the command for you to run.
+- **`./mem memory review --confirm <id> --by brain`** records that the brain confirmed an item; `review --confirmed-by brain` lists them for you to check.
+
+### Fixed
+
+- **Parallel proposals no longer lose entries.** Two Facts proposed at once could pick the same file name and one overwrote the other (2 of 8 lost in a test). A new Fact now claims its name in one step, and every Memory write is whole.
+- **`./mem journal list` says `error` for a session whose last turn ended in an error**, such as a harness out of usage, instead of `finished`.
+
 ## 0.6.4
 
 ### Fixed

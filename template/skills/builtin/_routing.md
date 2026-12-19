@@ -10,6 +10,7 @@ Convention the harness planner reads to pick and chain builtins. Not a Skill; no
 | Structure, compare, diagnose, evaluate material already at hand | `analyze` |
 | Generate options, explore alternatives, "what if" | `brainstorm` |
 | Write a report, memo, brief, summary for a reader | `report` |
+| Start brain mode, `/brain`: plan a sprint and send its tasks to workers on other harnesses | `brain` |
 
 Before any of these: if a matching project `active` Skill exists under `skills/`, use it instead (System rule 5). The Goal applies throughout.
 
