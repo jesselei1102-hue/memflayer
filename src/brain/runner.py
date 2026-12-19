@@ -60,7 +60,8 @@ def _pid_alive(pid: Any) -> bool:
 def _command_of(pid: Any) -> str:
     if not _pid_alive(pid):
         return ""
-    done = subprocess.run(["ps", "-o", "command=", "-p", str(pid)],
+    # -ww: Linux procps cuts a command line to 80 columns otherwise, losing the run id.
+    done = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)],
                           capture_output=True, text=True, check=False)
     return done.stdout.strip()
 

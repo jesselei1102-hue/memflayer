@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from memory.text import resemblance
 from memory.lint import RESEMBLES
+from memory.text import resemblance
 
 
 def test_different_courses_do_not_resemble() -> None:
