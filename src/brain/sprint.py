@@ -69,7 +69,8 @@ class Sprint:
         return self.brain_root / "sprint"
 
     def task_branch(self, task_id: str) -> str:
-        return f"{self.branch}/{task_id}"
+        """`brain/<slug>--<task>`: git cannot hold `brain/<slug>` and `brain/<slug>/<task>` both."""
+        return f"{self.branch}--{task_id}"
 
 
 def _skeleton(topic: str, target: Path) -> str:

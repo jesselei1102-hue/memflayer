@@ -50,6 +50,20 @@ def current_branch(folder: Path) -> str:
     return run_git(folder, "branch", "--show-current")
 
 
+def add_detached_worktree(repo: Path, path: Path, start: str) -> None:
+    """Make `path` a worktree of `repo` at `start`, on no branch, once.
+
+    A branch can be checked out in one worktree only; the sprint worktree holds the sprint
+    branch, so a worker folder starts detached and then switches to its own task branch.
+    """
+    if path.exists():
+        if not is_repo(path):
+            raise GitError(f"{path} exists and is not a git worktree")
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    run_git(repo, "worktree", "add", "--quiet", "--detach", str(path), start)
+
+
 def ensure_worktree(repo: Path, path: Path, branch: str) -> None:
     """Make `path` a worktree of `repo` on `branch`, once.
 
