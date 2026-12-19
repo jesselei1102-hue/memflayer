@@ -14,6 +14,7 @@ from brain.roster import format_roster, roster
 from brain.folders import NotWired
 from brain.gate import gate
 from brain.harnesses import HARNESSES
+from brain.merge import MergeRefused, merge
 from brain.runner import DEFAULT_LIMIT_MIN
 from brain.start import StartRefused, start
 from brain.status import result, status, stop, wait
@@ -42,7 +43,9 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
     show.add_argument("task")
     halt = sub.add_parser("stop", help="stop the live runs of a task, or of the sprint")
     halt.add_argument("task", nargs="?")
-    for command in (check, go, follow, overview, show, halt):
+    join = sub.add_parser("merge", help="merge a task that passed into the sprint branch")
+    join.add_argument("task")
+    for command in (check, go, follow, overview, show, halt, join):
         command.add_argument("--sprint", help="the sprint's topic (default: the newest sprint)")
     args = parser.parse_args(argv)
     here = (workspace or Path(".")).resolve()
@@ -83,10 +86,14 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
             stopped = stop(current_sprint(here, args.sprint), args.task)
             sys.stdout.write(f"stopped: {', '.join(stopped)}\n" if stopped else "nothing to stop\n")
             return 0
+        if args.command == "merge":
+            outcome, note = merge(current_sprint(here, args.sprint), args.task)
+            sys.stdout.write(note + "\n")
+            return 0 if outcome == "merged" else 1
         if args.command == "roster":
             sys.stdout.write(format_roster(roster(here)))
             return 0
-    except (SprintError, GitError, StartRefused, NotWired, ValueError) as error:
+    except (SprintError, GitError, StartRefused, NotWired, MergeRefused, ValueError) as error:
         sys.stderr.write(f"{error}\n")
         return 1
     return 2
