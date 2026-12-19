@@ -15,6 +15,8 @@ MIT · 支持 Cursor、Codex、Claude Code 和 Antigravity
 
 memflayer 让 AI 助手**记住你的项目**，并**复用你认可过的工作方式**——不需要你再去做一个新的 agent 产品。
 
+它用各个 harness 的 hook 把每次会话记录到你的项目文件夹里，每个 agent 启动时读的规则文件（`AGENTS.md` 或 `CLAUDE.md`）会让它加载这个文件夹里的 Memory 和 Skills，所以你在这里打开的任何 agent，都从上一个 agent 知道的地方开始。
+
 你继续用手边已经有的聊天工具。memflayer 只是一个约定文件夹，加上一层很薄的适配器：打开这个文件夹，用日常语言说话，事实不对就纠正，助手提出要保留什么时，你回答"是"或"不是"。
 
 任务做到一半可以换工具：Codex 额度用完了，就在同一个文件夹里打开 Claude Code、Cursor 或 Antigravity，说"继续"。下一个 agent 能看到上一个 agent 被要求做什么、做了什么、留下了哪些文件，然后接着做。

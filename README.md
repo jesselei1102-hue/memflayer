@@ -16,6 +16,8 @@ MIT · Works with Cursor, Codex, Claude Code, and Antigravity
 
 memflayer makes an AI assistant **remember your project** and **reuse ways of working you approved** — without building a new agent product.
 
+It uses harness hooks to record every session into your project folder, and the rules file each agent reads at the start (`AGENTS.md` or `CLAUDE.md`) has it load that folder's Memory and Skills, so any agent you open there starts from what the last one knew.
+
 You keep using the chat tool you already have. memflayer is a folder of conventions plus a thin adapter: open the folder, talk in plain language, correct facts when something is wrong, and say yes or no when the assistant offers something to keep.
 
 Switch tools in the middle of a task: when Codex runs out of quota, open Claude Code, Cursor, or Antigravity in the same folder and say "continue". The next agent sees what the last one asked, did and left, and picks up from there.
