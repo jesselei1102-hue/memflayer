@@ -119,6 +119,18 @@ def load_sprint(workspace: Path, topic: str) -> Sprint:
     return Sprint(workspace, str(data.get("topic") or topic), Path(str(data["target"])))
 
 
+def current_sprint(workspace: Path, topic: str | None = None) -> Sprint:
+    """The named sprint, else the one whose tasks.yaml changed last."""
+    if topic:
+        return load_sprint(workspace, topic)
+    found = sorted((workspace.resolve() / "work").glob("*/_sprint/tasks.yaml"),
+                   key=lambda path: path.stat().st_mtime)
+    if not found:
+        raise SprintError("no sprint here: run `./mem brain start-sprint <topic>` first")
+    data = yaml.safe_load(found[-1].read_text(encoding="utf-8")) or {}
+    return load_sprint(workspace, str(data.get("topic") or found[-1].parent.parent.name))
+
+
 def load_tasks(sprint: Sprint) -> dict[str, Any]:
     """tasks.yaml, checked. Every error names the task and the field."""
     data = yaml.safe_load((sprint.folder / "tasks.yaml").read_text(encoding="utf-8")) or {}
