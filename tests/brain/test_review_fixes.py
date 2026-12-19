@@ -155,3 +155,24 @@ def test_worker_env_is_clean(sprint, tmp_path: Path, monkeypatch) -> None:
     _finish(sprint, "A-coder-1")
     out = (sprint.folder / "runs" / "A-coder-1.out").read_text(encoding="utf-8").split()
     assert out == ["A-coder-1", "None", "None"]
+
+
+# CI (Linux, 2026-12-19): procps `ps` cuts a command line to 80 columns without -ww, so the
+# runner's run id fell off the end, the runner was not recognised, and a stop killed only the
+# harness: the run ended "failed", not "stopped".
+def test_runner_recognised_when_ps_cuts_long_lines(sprint, monkeypatch) -> None:
+    import subprocess
+
+    real = subprocess.run
+    long = "/opt/hostedtoolcache/Python/3.13.11/x64/bin/python -m brain.runner " \
+           "/tmp/pytest-of-runner/pytest-0/test_x/ws/work/t/_sprint/runs/A-coder-1.json"
+
+    def linux_ps(argv, **kwargs):
+        if argv[:1] == ["ps"]:
+            out = long if "-ww" in argv else long[:80]
+            return subprocess.CompletedProcess(argv, 0, out + "\n", "")
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(runner.subprocess, "run", linux_ps)
+    run = {"run": "A-coder-1", "pid": os.getpid()}
+    assert runner._runner_pid(run) == os.getpid()
