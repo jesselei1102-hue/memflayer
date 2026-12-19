@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from brain.git import GitError
+from brain.roster import format_roster, roster
 from brain.sprint import SprintError, start_sprint
 
 
@@ -19,6 +20,7 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
     begin = sub.add_parser("start-sprint", help="sprint branch, sprint worktree, sprint folder")
     begin.add_argument("topic")
     begin.add_argument("--target", type=Path, help="the git repo to change (default: here)")
+    sub.add_parser("roster", help="which harnesses can take workers: wired, installed, logged in")
     args = parser.parse_args(argv)
     here = (workspace or Path(".")).resolve()
 
@@ -28,8 +30,12 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
             sys.stdout.write(
                 f"sprint folder: {sprint.folder}\n"
                 f"sprint branch: {sprint.branch} (worktree {sprint.sprint_tree})\n"
+                f"roster:\n{format_roster(roster(here))}"
                 f"next: write plan.md and tasks.yaml there, then ask the operator for a yes\n"
             )
+            return 0
+        if args.command == "roster":
+            sys.stdout.write(format_roster(roster(here)))
             return 0
     except (SprintError, GitError, ValueError) as error:
         sys.stderr.write(f"{error}\n")
