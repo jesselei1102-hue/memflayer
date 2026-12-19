@@ -116,3 +116,14 @@ def test_cli_status_wait_result_stop(sprint, capsys) -> None:
     assert "PASS" in capsys.readouterr().out
     assert main(["stop"], workspace=sprint.workspace) == 0
     assert "nothing to stop" in capsys.readouterr().out
+
+
+def test_verdict_after_a_glued_preamble() -> None:
+    """Cursor's result joins its opening remark to the verdict (live, 2026-12-19)."""
+    reply = (FIXTURES / "cursor-audit-pass.txt").read_text(encoding="utf-8")
+    assert reply.splitlines()[0].endswith("artifacts.PASS")
+    assert bs.verdict(reply) == "PASS"
+    assert bs.verdict("First I read the diff.FAIL\nx is wrong") == "FAIL"
+    assert bs.verdict("**PASS**\nok") == "PASS"
+    assert bs.verdict("The tests PASS but I am unsure") is None
+    assert bs.verdict("Looks fine to me") is None

@@ -29,7 +29,8 @@ Test command: {test}
 
 Rules:
 - Work in this folder only. Write tests first where there is behaviour to test.
-- Commit on the current branch when done. Do not push. Do not switch branches.
+- Commit on the current branch when done; if your sandbox blocks git, leave the changes and
+  the gate commits them. Do not push. Do not switch branches.
 - Do not ask the operator anything; nobody is watching this run.
 - `./mem memory propose` what you learn that a later run needs.
 - End with a short report for the brain: what changed, what the tests say, what is left.

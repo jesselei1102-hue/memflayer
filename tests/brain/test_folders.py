@@ -80,7 +80,7 @@ def test_unapproved_codex_folder_listed(sprint, tmp_path: Path) -> None:
     config.write_text("", encoding="utf-8")
     assert folders.unapproved_codex_folders(sprint.brain_root, config=config) == [folder]
 
-    key = f"{folder}/.codex/hooks.json:stop:0:0"
+    key = f"{sprint.target}/.codex/hooks.json:stop:0:0"
     config.write_text(
         f'[projects."{folder}"]\ntrust_level = "trusted"\n'
         f'[hooks.state."{key}"]\ntrusted_hash = "x"\n',
@@ -98,13 +98,28 @@ def test_unwired_harness_refused(tmp_path: Path) -> None:
     assert not (sprint.brain_root / "codex-coder").exists()
 
 
+def test_codex_reads_worktree_hooks_from_the_target_repo(sprint) -> None:
+    """Codex loads a worktree's hooks from the repo it belongs to (seen live, 2026-12-19)."""
+    folders.prepare_folder(sprint, "codex", "coder")
+    placed = sprint.target / ".codex" / "hooks.json"
+    assert "write-trace" in placed.read_text(encoding="utf-8")
+    assert _git(sprint.target, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+def test_codex_keeps_the_targets_own_hooks(sprint) -> None:
+    (sprint.target / ".codex").mkdir()
+    (sprint.target / ".codex" / "hooks.json").write_text('{"hooks": {}}', encoding="utf-8")
+    folders.prepare_folder(sprint, "codex", "coder")
+    assert (sprint.target / ".codex" / "hooks.json").read_text(encoding="utf-8") == '{"hooks": {}}'
+
+
 def test_trust_of_the_target_repo_counts(sprint, tmp_path: Path) -> None:
-    """Codex trusts a worktree through the repo it belongs to (seen live, 2026-12-19)."""
+    """Codex trusts a worktree, and approves its hooks, through the repo it belongs to."""
     folder = folders.prepare_folder(sprint, "codex", "coder")
     config = tmp_path / "config.toml"
     config.write_text(
         f'[projects."{sprint.target}"]\ntrust_level = "trusted"\n'
-        f'[hooks.state."{folder}/.codex/hooks.json:stop:0:0"]\ntrusted_hash = "x"\n',
+        f'[hooks.state."{sprint.target}/.codex/hooks.json:stop:0:0"]\ntrusted_hash = "x"\n',
         encoding="utf-8",
     )
     assert folders.unapproved_codex_folders(sprint.brain_root, config=config) == []

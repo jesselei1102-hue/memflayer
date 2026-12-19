@@ -59,6 +59,35 @@ def _copy_wiring(main: Path, folder: Path, harness: str) -> None:
             shutil.copy2(main / name, folder / name)
 
 
+def _exclude(folder: Path, paths: list[str]) -> None:
+    """Add `paths` (relative to the repo top) to the repo's shared info/exclude."""
+    exclude = Path(git.run_git(folder, "rev-parse", "--path-format=absolute",
+                               "--git-path", "info/exclude"))
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.exists() else []
+    new = [f"/{path}" for path in paths if f"/{path}" not in lines]
+    if new:
+        if _EXCLUDE_HEAD not in lines:
+            new.insert(0, _EXCLUDE_HEAD)
+        exclude.write_text("\n".join([*lines, *new]) + "\n", encoding="utf-8")
+
+
+def _place_codex_hooks(sprint: Sprint, folder: Path) -> None:
+    """Codex loads a worktree's project hooks from the repo it belongs to, not the worktree.
+
+    So the target repo gets the hook config too, once, and the operator approves it once
+    per target repo. Its command looks for the hook script from where Codex runs, so in a
+    worker folder it runs that folder's script; in the target itself it finds none and
+    returns `{}`. A config the target already has is kept.
+    """
+    placed = sprint.target / ".codex" / "hooks.json"
+    if placed.exists():
+        return
+    placed.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(folder / ".codex" / "hooks.json", placed)
+    _exclude(sprint.target, [".codex/hooks.json"])
+
+
 def _hide_wiring(folder: Path) -> None:
     """Hide every change the wiring made, so the folder's status is clean."""
     status = git.run_git(folder, "status", "--porcelain", "--untracked-files=all", "-z")
@@ -69,16 +98,7 @@ def _hide_wiring(folder: Path) -> None:
     if changed:
         git.run_git(folder, "update-index", "--skip-worktree", "--", *changed)
     if untracked:
-        exclude = Path(git.run_git(folder, "rev-parse", "--path-format=absolute",
-                                   "--git-path", "info/exclude"))
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.exists() else []
-        new = [f"/{path}" for path in untracked if f"/{path}" not in lines]
-        if new:
-            if _EXCLUDE_HEAD not in lines:
-                new.insert(0, _EXCLUDE_HEAD)
-            text = "\n".join([*lines, *new]) + "\n"
-            exclude.write_text(text, encoding="utf-8")
+        _exclude(folder, untracked)
 
 
 def prepare_folder(sprint: Sprint, harness: str, role: str = "coder") -> Path:
@@ -87,6 +107,8 @@ def prepare_folder(sprint: Sprint, harness: str, role: str = "coder") -> Path:
     pointer = folder / POINTER
     if folder.exists():
         pointer.write_text(f"{sprint.workspace}\n", encoding="utf-8")
+        if harness == "codex":
+            _place_codex_hooks(sprint, folder)
         return folder
     if not wired(sprint.workspace, harness):
         raise NotWired(f"the workspace is not wired for {harness}: run memflayer setup for it")
@@ -104,6 +126,8 @@ def prepare_folder(sprint: Sprint, harness: str, role: str = "coder") -> Path:
         deny.extend(rule for rule in _CURSOR_CLI["permissions"]["deny"] if rule not in deny)
         cli.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     _hide_wiring(folder)
+    if harness == "codex":
+        _place_codex_hooks(sprint, folder)
     return folder
 
 
@@ -132,9 +156,10 @@ def commit_partial(folder: Path, task_id: str) -> str | None:
 def codex_needs(brain_root: Path, *, config: Path | None = None) -> dict[Path, list[str]]:
     """What Codex still needs per Codex worker folder: "trust", "hooks", or both.
 
-    Codex trusts a worktree through the repo it belongs to, so trust of the target repo
-    counts. Hooks are approved per path: the operator runs `codex` once in the folder and
-    approves them with `/hooks`. Without both, `codex exec` there records nothing.
+    Codex trusts a worktree, and loads its hooks, through the repo it belongs to: trust of
+    the target repo counts, and the approval is for `<target>/.codex/hooks.json`. The
+    operator runs `codex` once in any worker folder of that target, trusts it, and approves
+    the hooks with `/hooks`. Without both, `codex exec` there records nothing.
     """
     config = config or Path.home() / ".codex" / "config.toml"
     try:
@@ -153,7 +178,7 @@ def codex_needs(brain_root: Path, *, config: Path | None = None) -> dict[Path, l
         candidates = trusted_roots | {str(folder), str(folder.resolve())}
         if not any((projects.get(c) or {}).get("trust_level") == "trusted" for c in candidates):
             missing.append("trust")
-        prefixes = {f"{folder}/.codex/hooks.json:", f"{folder.resolve()}/.codex/hooks.json:"}
+        prefixes = {f"{root}/.codex/hooks.json:" for root in (target, target.resolve())}
         if not any(key.startswith(tuple(prefixes)) for key in approved):
             missing.append("hooks")
         if missing:

@@ -39,12 +39,17 @@ def describe_stop(run: dict[str, Any]) -> str:
 
 
 _VERDICT = re.compile(r"^[\s*#`_]*(PASS|FAIL)[\s*`_.:]*$")
+_GLUED = re.compile(r"[.!?:][\s*`_]*(PASS|FAIL)[\s*`_.:]*$")
 
 
 def verdict(reply: str) -> str | None:
-    """PASS or FAIL from the reply's first non-empty line; None when it is neither."""
+    """PASS or FAIL from the reply's first non-empty line; None when it is neither.
+
+    The line is the verdict alone, or ends with it right after a sentence: Cursor's JSON
+    result joins the agent's opening remark to the verdict ("…artifacts.PASS").
+    """
     first = next((line for line in reply.splitlines() if line.strip()), "")
-    found = _VERDICT.match(first)
+    found = _VERDICT.match(first) or _GLUED.search(first)
     return found.group(1) if found else None
 
 

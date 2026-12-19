@@ -130,5 +130,11 @@ def test_cli_start_prints_the_run(sprint, capsys, monkeypatch) -> None:
     assert main(["start", "A", "--role", "coder"], workspace=sprint.workspace) == 0
     assert "A-coder-1" in capsys.readouterr().out
     _finish(sprint, "A-coder-1")
-    assert main(["start", "A", "--role", "auditor"], workspace=sprint.workspace) == 1
+    assert main(["start", "A", "--role", "coder", "--harness", "codex"],
+                workspace=sprint.workspace) == 0
+    out = capsys.readouterr().out
+    assert "warning: Codex needs trust and hooks" in out  # the test HOME has no config.toml
+    _finish(sprint, "A-coder-2")
+    assert main(["start", "A", "--role", "auditor", "--harness", "cursor"],
+                workspace=sprint.workspace) == 1
     assert "gate" in capsys.readouterr().err

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from brain.git import GitError
 from brain.roster import format_roster, roster
-from brain.folders import NotWired
+from brain.folders import NotWired, codex_needs
 from brain.gate import gate
 from brain.harnesses import HARNESSES
 from brain.merge import MergeRefused, merge
@@ -71,6 +71,11 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
             run = start(sprint, args.task, args.role, harness=args.harness, force=args.force,
                         time_limit_min=args.time_limit)
             sys.stdout.write(f"started {run}; follow it with `./mem brain wait`\n")
+            for folder, missing in codex_needs(sprint.brain_root).items():
+                sys.stdout.write(
+                    f"warning: Codex needs {' and '.join(missing)} for {folder}; until the "
+                    f"operator runs `codex` there, trusts it and approves /hooks, Codex "
+                    f"workers record nothing in the Journal\n")
             return 0
         if args.command == "wait":
             lines = wait(current_sprint(here, args.sprint), timeout_s=args.timeout)
