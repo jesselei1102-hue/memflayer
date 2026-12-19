@@ -188,3 +188,11 @@ def test_runs_of_only_app_controls_are_not_a_class_that_came_back(tmp_path: Path
     assert report.task_classes == ()
     assert any("agent app's own controls" in note for note in report.notes)
 
+
+
+def test_the_codex_apps_computer_control_is_not_work() -> None:
+    """24 unrelated runs became one "task class" by their `cua_repl: js` calls (2026-12-19)."""
+    assert derive(_trace("r6", ["js"], mcps=["cua_repl"])) is None
+    excalidraw = _trace("r7", [], mcps=["cua_repl"])
+    excalidraw["tool_calls"] = [{"server": "cua_repl", "name": "js"}]
+    assert derive(excalidraw) is None
