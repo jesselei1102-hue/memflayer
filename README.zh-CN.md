@@ -135,6 +135,22 @@ memflayer setup ~/my-workspace --harness claude --goal "它是用来做什么的
 
 如果某个 session 没有被记录（hook 没被信任，或者运行失败），hot set 会发出警告，助手会告诉你怎么修。
 
+## Brain 模式
+
+*已在 `main` 上，尚未发布到正式版本。*
+
+一个工作区里配置了不止一个 agent 时，可以让其中一个带着其他 agent 跑一个 sprint。在 Claude Code 里说 `/brain`，或在任何 agent 里说"开始 brain 模式"，再描述要做的事。
+
+1. **计划。** 你正在对话的这个 agent 就是 brain，它写出计划和任务清单。每个任务都有在写代码之前就定好的验收标准、一个 coder、一个由另一个 agent 担任的 auditor，以及一个备用 agent。你说"可以"之前，什么都不会运行。
+2. **编码。** 每个 coder 在后台工作，用你仓库旁边属于它自己的文件夹（`<仓库>.brain/<agent>-coder`），在自己的分支上。
+3. **检查。** coder 完成后，memflayer 自己运行安装和测试，不花模型 token。
+4. **审核。** 另一个 agent 担任的 auditor 按验收标准审读改动。不通过就带着要修的内容退回给 coder；失败两次就交回 brain。
+5. **合并。** 通过的改动合并进 sprint 分支 `brain/<主题>`。所有任务都合并后，brain 会给你一条命令，由你把这个 sprint 并入主分支。
+
+你只和 brain 对话。coder 用完额度时，会把它的分支交给备用 agent 接着做。worker 和 brain 记录到同一份 Journal 和 Memory，但它们的会话标记为自动：不会变成你的 Fact。worker 提出的内容要等确认；brain 可以确认其中一部分，`./mem memory review --confirmed-by brain` 会把这些列出来供你核对。不会推送任何东西，也不会动你的主分支。
+
+`./mem brain status` 显示每个任务和每个 agent 用了多少 token；`./mem brain stop` 停止 worker。完整流程在你工作区的 `skills/builtin/brain.md`。
+
 ## 为什么要有它
 
 大多数 agent 对话在会话之间会忘掉一切。把提示词一股脑塞进去、或者手工改 YAML，都是想解决这个问题，最后往往变成别人的维护负担。
@@ -165,7 +181,7 @@ System.md          # 可移植的运行规则（唯一的源头）
 Goal.md            # 这个工作区用来做什么（设置时就问）
 knowledge.yaml     # 可选：指向文档 / 索引的指针
 knowledge/         # 助手为你整理好的参考资料（如逐条款的 YAML）
-skills/builtin/    # Research、Analyze、Brainstorm、Report
+skills/builtin/    # Research、Analyze、Brainstorm、Report、Brain
 skills/            # 你确认过的做法
 memory/            # 事实、可选的图谱、episodes、scores、traces、journal（traces 和 journal 只留在本地）
 work/              # 你要求保留的报告和笔记
@@ -204,7 +220,7 @@ OPERATOR.md        # 出问题时给实施者用的检查清单
 | 路径 | 用途 |
 |------|------|
 | `template/` | 工作区里的每一个文件：`init` 复制、`materialize` 更新的内容 |
-| `src/` | `adapter`、`journal`、`knowledge`、`memory`、`skills`、`score`、`traces`；由 `adapter sync-template` 复制到 `template/src` |
+| `src/` | `adapter`、`brain`、`journal`、`knowledge`、`memory`、`skills`、`score`、`traces`；由 `adapter sync-template` 复制到 `template/src` |
 | `plugin/skills/` | 插件的 `setup-memflayer` skill |
 | `plugin.json`、`.claude-plugin/`、`.codex-plugin/`、`.cursor-plugin/`、`.agents/plugins/` | 插件清单和 marketplace |
 | `tests/` | 测试 |

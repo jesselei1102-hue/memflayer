@@ -121,6 +121,22 @@ Then open the workspace folder in your tool and start working. Day to day:
 
 If a session is not being recorded (a hook the harness has not trusted, or one that fails), the hot set warns and the assistant tells you how to fix it.
 
+## Brain mode
+
+*On `main`, not yet in a release.*
+
+With more than one agent set up in a workspace, one of them can run a sprint across the others. Say `/brain` in Claude Code, or "start brain mode" in any agent, and describe the work.
+
+1. **Plan.** The agent you are talking to, the brain, writes a plan and a task list. Each task gets acceptance checks written before any coding, a coder, an auditor on a different agent, and a backup. Nothing runs until you say yes.
+2. **Code.** Each coder works in the background, in a folder of its own beside your repo (`<repo>.brain/<agent>-coder`), on its own branch.
+3. **Gate.** When a coder finishes, memflayer runs the setup and tests itself, without spending model tokens.
+4. **Audit.** An auditor on another agent reads the change against the acceptance checks. A failure goes back to the coder with what to fix; two failures come back to the brain.
+5. **Merge.** What passed merges into the sprint branch `brain/<topic>`. When every task is in, the brain gives you the command that takes the sprint into your main branch.
+
+You talk only to the brain. A coder that runs out of usage hands its branch to the backup agent. Workers record into the same Journal and Memory as the brain, but their sessions are marked automatic: they never become your Facts. What a worker proposes waits for confirmation; the brain may confirm some of it, and `./mem memory review --confirmed-by brain` lists those for you to check. Nothing is pushed, and your main branch is never touched.
+
+`./mem brain status` shows every task and the tokens each agent used; `./mem brain stop` stops the workers. The full procedure is `skills/builtin/brain.md` in your workspace.
+
 ## Why it exists
 
 Most agent chats forget everything between sessions. Prompt dumps and hand-edited YAML try to fix that, and usually become someone else's maintenance burden.
@@ -151,7 +167,7 @@ System.md          # portable operating rules (source of truth)
 Goal.md            # what this workspace is for (asked at setup)
 knowledge.yaml     # optional pointers to docs / indexes
 knowledge/         # reference material the assistant prepared for you (e.g. clauses as YAML)
-skills/builtin/    # Research, Analyze, Brainstorm, Report
+skills/builtin/    # Research, Analyze, Brainstorm, Report, Brain
 skills/            # procedures you confirmed
 memory/            # Facts, optional graph, episodes, scores, traces, journal (traces and journal stay local)
 work/              # reports and notes you asked to keep
@@ -190,7 +206,7 @@ On measurable (scored) work, a later run that scores lower returns the Skill to 
 | Path | Purpose |
 |------|---------|
 | `template/` | Every file a workspace gets: what `init` copies and `materialize` refreshes |
-| `src/` | `adapter`, `journal`, `knowledge`, `memory`, `skills`, `score`, `traces`; copied to `template/src` by `adapter sync-template` |
+| `src/` | `adapter`, `brain`, `journal`, `knowledge`, `memory`, `skills`, `score`, `traces`; copied to `template/src` by `adapter sync-template` |
 | `plugin/skills/` | The plugin's `setup-memflayer` skill |
 | `plugin.json`, `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.agents/plugins/` | Plugin manifests and marketplaces |
 | `tests/` | Tests |
