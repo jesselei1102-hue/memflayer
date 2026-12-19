@@ -18,8 +18,8 @@ from typing import Any
 import yaml
 
 from brain import git
+from brain.harnesses import HARNESSES
 
-HARNESSES = ("claude", "codex", "cursor", "antigravity")
 STATES = (
     "planned", "coding", "gate-failed", "auditing", "audit-failed",
     "passed", "merged", "hard", "conflict",

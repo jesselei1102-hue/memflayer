@@ -14,13 +14,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from brain.harnesses import CLIS
+
 HOOK_FILES = {
     "claude": ".claude/settings.json",
     "codex": ".codex/hooks.json",
     "cursor": ".cursor/hooks.json",
     "antigravity": ".agents/hooks.json",
 }
-CLIS = {"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy"}
 _STATUS = {"antigravity": ["login", "--status"], "cursor": ["status"]}
 
 
