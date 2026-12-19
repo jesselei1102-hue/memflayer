@@ -16,6 +16,7 @@ from brain.gate import gate
 from brain.harnesses import HARNESSES
 from brain.runner import DEFAULT_LIMIT_MIN
 from brain.start import StartRefused, start
+from brain.status import result, status, stop, wait
 from brain.sprint import SprintError, current_sprint, start_sprint
 
 
@@ -34,7 +35,14 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
     go.add_argument("--harness", choices=HARNESSES, help="default: the task's coder or auditor")
     go.add_argument("--force", action="store_true", help="send a hard case to a worker again")
     go.add_argument("--time-limit", type=float, default=DEFAULT_LIMIT_MIN, help="minutes")
-    for command in (check, go):
+    follow = sub.add_parser("wait", help="wait for a run to end, then act: gate, verdict")
+    follow.add_argument("--timeout", type=float, default=240, help="seconds (default 240)")
+    overview = sub.add_parser("status", help="tasks, runs, and tokens per harness")
+    show = sub.add_parser("result", help="a task's last coder reply, gate result and audit")
+    show.add_argument("task")
+    halt = sub.add_parser("stop", help="stop the live runs of a task, or of the sprint")
+    halt.add_argument("task", nargs="?")
+    for command in (check, go, follow, overview, show, halt):
         command.add_argument("--sprint", help="the sprint's topic (default: the newest sprint)")
     args = parser.parse_args(argv)
     here = (workspace or Path(".")).resolve()
@@ -51,15 +59,29 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
             return 0
         if args.command == "gate":
             sprint = current_sprint(here, args.sprint)
-            result = gate(sprint, args.task)
-            verdict = "passed" if result.passed else f"FAILED at {result.step}"
-            sys.stdout.write(f"gate {args.task}: {verdict}\n{result.output_tail}\n")
-            return 0 if result.passed else 1
+            checked = gate(sprint, args.task)
+            verdict = "passed" if checked.passed else f"FAILED at {checked.step}"
+            sys.stdout.write(f"gate {args.task}: {verdict}\n{checked.output_tail}\n")
+            return 0 if checked.passed else 1
         if args.command == "start":
             sprint = current_sprint(here, args.sprint)
             run = start(sprint, args.task, args.role, harness=args.harness, force=args.force,
                         time_limit_min=args.time_limit)
             sys.stdout.write(f"started {run}; follow it with `./mem brain wait`\n")
+            return 0
+        if args.command == "wait":
+            lines = wait(current_sprint(here, args.sprint), timeout_s=args.timeout)
+            sys.stdout.write("\n".join(lines) + "\n")
+            return 0
+        if args.command == "status":
+            sys.stdout.write(status(current_sprint(here, args.sprint)))
+            return 0
+        if args.command == "result":
+            sys.stdout.write(result(current_sprint(here, args.sprint), args.task))
+            return 0
+        if args.command == "stop":
+            stopped = stop(current_sprint(here, args.sprint), args.task)
+            sys.stdout.write(f"stopped: {', '.join(stopped)}\n" if stopped else "nothing to stop\n")
             return 0
         if args.command == "roster":
             sys.stdout.write(format_roster(roster(here)))
