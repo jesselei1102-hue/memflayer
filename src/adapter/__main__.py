@@ -17,6 +17,7 @@ from adapter.antigravity import materialize_antigravity
 from adapter.claude import materialize_claude
 from adapter.codex import materialize_codex, write_agents_md
 from adapter.cursor import materialize_cursor
+from adapter.qoder import materialize_qoder
 from adapter.framework import FRAMEWORK_ROOT
 from adapter.goal import GOAL, ROLE, migrate_role, write_goal
 from adapter.goal import is_set as goal_is_set
@@ -230,6 +231,8 @@ def main(argv: list[str] | None = None) -> int:
         materialize_claude(workspace)
     if "antigravity" in harnesses:
         materialize_antigravity(workspace)
+    if "qoder" in harnesses:
+        materialize_qoder(workspace)
     if RULES_ONLY in harnesses:
         write_agents_md(workspace)
         _say_rules_only()
