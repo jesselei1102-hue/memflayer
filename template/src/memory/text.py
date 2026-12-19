@@ -52,14 +52,26 @@ def _features(sentence: str) -> set[str]:
     return words | pairs
 
 
+def _identifiers(sentence: str) -> set[str]:
+    """Tokens with a digit in them: course codes, module numbers, versions ("xcs236", "5")."""
+    return {token for token in re.findall(r"[a-z0-9.]+", sentence.casefold())
+            if any(ch.isdigit() for ch in token)}
+
+
 def resemblance(first: str, second: str) -> float:
     """How much two sentences talk about the same thing, 0..1 (Jaccard over content).
 
     Latin words of three letters or more, and pairs of adjacent Chinese characters,
     minus the words every Fact shares ("the operator", "每天"). Calibrated on real
     Facts: "这周每天只有 30 分钟学习时间" and "下周开始每天有一小时学习时间" score
-    0.43; unrelated Facts score 0 to 0.2. It only prompts a question, never blocks.
+    0.43; unrelated Facts score 0 to 0.2. Two sentences whose identifiers (tokens with a
+    digit) are all different score 0. It only prompts a question, never blocks.
     """
+    ids_a, ids_b = _identifiers(first), _identifiers(second)
+    if ids_a and ids_b and not ids_a & ids_b:
+        # Both name what they are about, and name different things: "XCS236 Module 5" is not
+        # "XCS229 Module 3", though every word around the codes is the same.
+        return 0.0
     a, b = _features(first), _features(second)
     if not a or not b:
         return 0.0
