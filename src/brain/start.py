@@ -1,0 +1,109 @@
+"""start: send a task to a coder or an auditor, in the background.
+
+One writer per folder: a coder folder with a live run takes no second one. A coder that
+stopped with work left (out of usage, timed out) hands it over: its folder commits what it
+left and lets go of the task branch, and the next coder continues on that branch.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from brain import folders, git, harnesses, prompts, runner
+from brain.roster import cli_path, wired
+from brain.sprint import Sprint, find_task, read_json, set_state, task_state
+
+
+class StartRefused(Exception):
+    """The run cannot start; the message says why in one line."""
+
+
+def _installed(harness: str) -> bool:
+    return cli_path(harness) is not None
+
+
+def _task_runs(sprint: Sprint, task_id: str, role: str) -> list[dict[str, Any]]:
+    return [r for r in runner.runs(sprint) if r.get("task") == task_id and r.get("role") == role]
+
+
+def _hand_over(sprint: Sprint, task_id: str, keep: Path) -> None:
+    """Every other coder folder on this task's branch commits its work and lets go of it."""
+    branch = sprint.task_branch(task_id)
+    for other in sorted(sprint.brain_root.glob("*-coder")):
+        if other == keep or not other.is_dir():
+            continue
+        if git.current_branch(other) == branch:
+            folders.commit_partial(other, task_id)
+            git.run_git(other, "switch", "--quiet", "--detach")
+
+
+def start(
+    sprint: Sprint,
+    task_id: str,
+    role: str,
+    *,
+    harness: str | None = None,
+    force: bool = False,
+    time_limit_min: float = runner.DEFAULT_LIMIT_MIN,
+    command: Callable[..., list[str]] | None = None,
+    installed: Callable[[str], bool] | None = None,
+) -> str:
+    """Start one worker run and return its run id. Refusals raise StartRefused."""
+    command = command or harnesses.command
+    installed = installed or _installed
+    if role not in ("coder", "auditor"):
+        raise StartRefused(f"role must be coder or auditor, not {role}")
+    task = find_task(sprint, task_id)
+    harness = harness or str(task[role])
+    state = task_state(sprint, task_id)
+    if state.get("state") == "hard" and not force:
+        raise StartRefused(
+            f"task {task_id} failed {state.get('failures')} times and is now a hard case for "
+            "the brain; use --force to send it to a worker again"
+        )
+    if harness not in harnesses.HARNESSES:
+        raise StartRefused(f"unknown harness {harness}")
+    if not wired(sprint.workspace, harness):
+        raise StartRefused(f"{harness} is not wired in this workspace: run memflayer setup for it")
+    if not installed(harness):
+        raise StartRefused(f"{harness} is not installed ({harnesses.CLIS[harness]} not found)")
+
+    live = [r for r in runner.runs(sprint) if runner.alive(r)]
+    n = len(_task_runs(sprint, task_id, role)) + 1
+    run = runner.run_id(task_id, role, n)
+
+    if role == "coder":
+        folder = sprint.brain_root / f"{harness}-coder"
+        if any(Path(str(r.get("folder"))) == folder for r in live):
+            raise StartRefused(f"{folder.name} is busy with a live run; one writer per folder")
+        folder = folders.prepare_folder(sprint, harness, "coder")
+        _hand_over(sprint, task_id, folder)
+        try:
+            folders.switch_task(folder, sprint.task_branch(task_id), sprint.branch)
+        except (folders.FolderBusy, git.GitError) as error:
+            raise StartRefused(str(error)) from error
+        text = prompts.coder(task, sprint)
+        cwd = folder
+        new_state = "coding"
+    else:
+        coders = _task_runs(sprint, task_id, "coder")
+        if coders and coders[-1].get("harness") == harness:
+            raise StartRefused(f"{harness} was the coder of task {task_id}; an auditor must be another harness")
+        gate_path = sprint.folder / "gate" / f"{task_id}.json"
+        diff_path = sprint.folder / "diffs" / f"{task_id}.diff"
+        result = read_json(gate_path)
+        if not (isinstance(result, dict) and result.get("passed")) or not diff_path.is_file():
+            raise StartRefused(f"task {task_id} has no gate pass yet: run `./mem brain gate {task_id}`")
+        if any(r.get("task") == task_id and r.get("role") == "auditor" for r in live):
+            raise StartRefused(f"task {task_id} already has a live auditor")
+        text = prompts.auditor(task, sprint, diff_path, gate_path, Path(str(result["folder"])))
+        cwd = sprint.workspace
+        new_state = "auditing"
+
+    marked = harnesses.mark(text, topic=sprint.topic, run_id=run)
+    argv = command(harness, role, marked, folder=cwd, main=sprint.workspace, target=sprint.target)
+    set_state(sprint, task_id, new_state, force=force)
+    runner.spawn(sprint, run, argv, cwd, time_limit_min=time_limit_min, harness=harness)
+    return run

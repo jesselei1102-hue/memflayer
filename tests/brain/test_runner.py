@@ -106,3 +106,11 @@ def test_cursor_run_writes_turn_and_end_lines(sprint: Sprint, tmp_path: Path) ->
     assert len(session.turns) == 1
     assert session.is_worker and session.harness == "cursor"
     assert session.turns[0].status == "completed"
+
+
+def test_missing_cli_is_a_failed_run_not_a_crash(sprint: Sprint, tmp_path: Path) -> None:
+    runner.spawn(sprint, "A-coder-1", ["no-such-harness-cli", "p"], tmp_path,
+                 time_limit_min=5, harness="codex")
+    data = _wait(runner.run_path(sprint, "A-coder-1"))
+    assert (data["stop"], data["exit"]) == ("failed", 127)
+    assert "no-such-harness-cli" in (tmp_path / "ws" / "work" / "t" / "_sprint" / "runs" / "A-coder-1.err").read_text()

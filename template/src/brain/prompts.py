@@ -1,0 +1,57 @@
+"""What the brain tells a worker, before the marker wraps it."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from brain.sprint import Sprint, load_tasks
+
+
+def _checks(task: dict[str, Any]) -> str:
+    return "\n".join(f"- {check}" for check in task.get("acceptance") or [])
+
+
+def coder(task: dict[str, Any], sprint: Sprint) -> str:
+    data = load_tasks(sprint)
+    setup = task.get("setup") or data.get("setup") or "(none)"
+    test = task.get("test") or data.get("test") or "(none)"
+    return f"""You are the coder for task {task['id']} of the brain-mode sprint "{sprint.topic}".
+
+Goal:
+{str(task['goal']).strip()}
+
+Acceptance checks (the auditor checks the change against these):
+{_checks(task)}
+
+Setup command: {setup}
+Test command: {test}
+
+Rules:
+- Work in this folder only. Write tests first where there is behaviour to test.
+- Commit on the current branch when done. Do not push. Do not switch branches.
+- Do not ask the operator anything; nobody is watching this run.
+- `./mem memory propose` what you learn that a later run needs.
+- End with a short report for the brain: what changed, what the tests say, what is left.
+"""
+
+
+def auditor(task: dict[str, Any], sprint: Sprint, diff_path: Path, gate_path: Path,
+            folder: Path) -> str:
+    return f"""You are the auditor for task {task['id']} of the brain-mode sprint "{sprint.topic}".
+
+Goal:
+{str(task['goal']).strip()}
+
+Acceptance checks:
+{_checks(task)}
+
+The change: {diff_path}
+The gate result (setup and tests, already run): {gate_path}
+The coder's folder, to read the code in context: {folder}
+
+Rules:
+- Do not edit any file. Do not write Memory.
+- The first line of your reply is exactly PASS or FAIL.
+- Then give your reasons, each tied to an acceptance check by its words.
+"""

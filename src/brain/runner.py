@@ -9,6 +9,7 @@ is whole. A stop or a time limit ends the harness's whole process group.
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -154,6 +155,15 @@ def _kill_group(child: subprocess.Popen[bytes]) -> None:
             continue
 
 
+def _resolve(argv: list[str]) -> list[str]:
+    """A CLI missing from PATH is looked for in ~/.local/bin, where installers put them."""
+    if shutil.which(argv[0]) is None:
+        local = Path.home() / ".local" / "bin" / argv[0]
+        if local.is_file():
+            return [str(local), *argv[1:]]
+    return argv
+
+
 def run(path: Path) -> int:
     data = read_run(path)
     data["pid"] = os.getpid()
@@ -171,21 +181,27 @@ def run(path: Path) -> int:
     out_path, err_path = path.with_suffix(".out"), path.with_suffix(".err")
     stop = None
     with open(out_path, "wb") as out, open(err_path, "wb") as err:
-        child = subprocess.Popen(argv, cwd=data["folder"], stdin=subprocess.DEVNULL,
-                                 stdout=out, stderr=err, start_new_session=True)
-        data["child"] = child.pid
-        write_json(path, data)
+        code = -1
         try:
-            child.wait(timeout=float(data["time_limit_s"]))
-        except subprocess.TimeoutExpired:
-            stop = "timed-out"
-            _kill_group(child)
-        except _Stopped:
-            stop = "stopped"
-            _kill_group(child)
+            child = subprocess.Popen(_resolve(argv), cwd=data["folder"], stdin=subprocess.DEVNULL,
+                                     stdout=out, stderr=err, start_new_session=True)
+        except OSError as error:
+            err.write(f"could not start {argv[0]}: {error}\n".encode())
+            child, code = None, 127
+        if child is not None:
+            data["child"] = child.pid
+            write_json(path, data)
+            try:
+                child.wait(timeout=float(data["time_limit_s"]))
+            except subprocess.TimeoutExpired:
+                stop = "timed-out"
+                _kill_group(child)
+            except _Stopped:
+                stop = "stopped"
+                _kill_group(child)
+            code = child.returncode if child.returncode is not None else -1
     stdout = out_path.read_text(encoding="utf-8", errors="replace")
     stderr = err_path.read_text(encoding="utf-8", errors="replace")
-    code = child.returncode if child.returncode is not None else -1
     ended = harnesses.classify(harness, code, stderr)
     data.update(
         ended=time.time(), exit=code, stop=stop or ended.kind, reset=ended.reset,

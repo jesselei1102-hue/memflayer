@@ -208,10 +208,11 @@ def task_state(sprint: Sprint, task_id: str) -> dict[str, Any]:
     return read_state(sprint).get(task_id) or {"state": "planned", "failures": 0}
 
 
-def set_state(sprint: Sprint, task_id: str, value: str) -> None:
+def set_state(sprint: Sprint, task_id: str, value: str, *, force: bool = False) -> None:
+    """Set a task's state. A hard case stays hard unless merged or forced back to a worker."""
     state = read_state(sprint)
     entry = state.get(task_id) or {"state": "planned", "failures": 0}
-    if entry.get("state") != "hard" or value == "merged":
+    if entry.get("state") != "hard" or value == "merged" or force:
         entry["state"] = value
     state[task_id] = entry
     write_state(sprint, state)
