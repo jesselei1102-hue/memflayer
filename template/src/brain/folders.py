@@ -129,13 +129,12 @@ def commit_partial(folder: Path, task_id: str) -> str | None:
     return git.run_git(folder, "rev-parse", "HEAD")
 
 
-def unapproved_codex_folders(
-    brain_root: Path, *, config: Path | None = None
-) -> list[Path]:
-    """Codex worker folders Codex has not trusted, or whose hooks it has not approved.
+def codex_needs(brain_root: Path, *, config: Path | None = None) -> dict[Path, list[str]]:
+    """What Codex still needs per Codex worker folder: "trust", "hooks", or both.
 
-    For each, the operator runs `codex` once in that folder, trusts it, and approves the hooks
-    with `/hooks`. Without that, `codex exec` there records nothing.
+    Codex trusts a worktree through the repo it belongs to, so trust of the target repo
+    counts. Hooks are approved per path: the operator runs `codex` once in the folder and
+    approves them with `/hooks`. Without both, `codex exec` there records nothing.
     """
     config = config or Path.home() / ".codex" / "config.toml"
     try:
@@ -144,12 +143,24 @@ def unapproved_codex_folders(
         data = {}
     projects = data.get("projects") or {}
     approved = (data.get("hooks") or {}).get("state") or {}
-    found = []
+    target = brain_root.parent / brain_root.name.removesuffix(".brain")
+    trusted_roots = {str(p) for p in (target, target.resolve())}
+    needs: dict[Path, list[str]] = {}
     for folder in sorted(brain_root.glob("codex-*")):
         if not (folder / ".codex" / "hooks.json").is_file():
             continue
-        prefix = f"{folder}/.codex/hooks.json:"
-        trusted = (projects.get(str(folder)) or {}).get("trust_level") == "trusted"
-        if not trusted or not any(key.startswith(prefix) for key in approved):
-            found.append(folder)
-    return found
+        missing = []
+        candidates = trusted_roots | {str(folder), str(folder.resolve())}
+        if not any((projects.get(c) or {}).get("trust_level") == "trusted" for c in candidates):
+            missing.append("trust")
+        prefixes = {f"{folder}/.codex/hooks.json:", f"{folder.resolve()}/.codex/hooks.json:"}
+        if not any(key.startswith(tuple(prefixes)) for key in approved):
+            missing.append("hooks")
+        if missing:
+            needs[folder] = missing
+    return needs
+
+
+def unapproved_codex_folders(brain_root: Path, *, config: Path | None = None) -> list[Path]:
+    """Codex worker folders that still need trust or hook approval."""
+    return list(codex_needs(brain_root, config=config))

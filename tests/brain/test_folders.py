@@ -96,3 +96,18 @@ def test_unwired_harness_refused(tmp_path: Path) -> None:
     with pytest.raises(folders.NotWired):
         folders.prepare_folder(sprint, "codex", "coder")
     assert not (sprint.brain_root / "codex-coder").exists()
+
+
+def test_trust_of_the_target_repo_counts(sprint, tmp_path: Path) -> None:
+    """Codex trusts a worktree through the repo it belongs to (seen live, 2026-12-19)."""
+    folder = folders.prepare_folder(sprint, "codex", "coder")
+    config = tmp_path / "config.toml"
+    config.write_text(
+        f'[projects."{sprint.target}"]\ntrust_level = "trusted"\n'
+        f'[hooks.state."{folder}/.codex/hooks.json:stop:0:0"]\ntrusted_hash = "x"\n',
+        encoding="utf-8",
+    )
+    assert folders.unapproved_codex_folders(sprint.brain_root, config=config) == []
+    assert folders.codex_needs(sprint.brain_root, config=config) == {}
+    config.write_text(f'[projects."{sprint.target}"]\ntrust_level = "trusted"\n', encoding="utf-8")
+    assert folders.codex_needs(sprint.brain_root, config=config) == {folder: ["hooks"]}
