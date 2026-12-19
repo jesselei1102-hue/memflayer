@@ -29,7 +29,9 @@ def test_auditor_profiles_are_read_only(harness: str, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("harness", h.HARNESSES)
 def test_coder_profile_carries_the_prompt_once(harness: str, tmp_path: Path) -> None:
-    argv = h.command(harness, "coder", "THE PROMPT", folder=tmp_path, main=tmp_path, target=tmp_path)
+    argv = h.command(
+        harness, "coder", "THE PROMPT", folder=tmp_path, main=tmp_path, target=tmp_path
+    )
     assert argv.count("THE PROMPT") == 1
     assert argv[0] == h.CLIS[harness]
 

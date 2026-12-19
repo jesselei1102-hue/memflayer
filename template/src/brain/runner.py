@@ -8,6 +8,7 @@ is whole. A stop or a time limit ends the harness's whole process group.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import signal
@@ -67,6 +68,8 @@ def _command_of(pid: Any) -> str:
 def _runner_pid(run: dict[str, Any]) -> int | None:
     """The run's runner pid, only while that pid still runs this run's runner (pids get reused)."""
     pid = run.get("pid")
+    if pid is None:
+        return None
     command = _command_of(pid)
     return int(pid) if "brain.runner" in command and str(run.get("run")) in command else None
 
@@ -74,6 +77,8 @@ def _runner_pid(run: dict[str, Any]) -> int | None:
 def _child_pid(run: dict[str, Any]) -> int | None:
     """The harness's pid, only while that pid still runs the harness's command."""
     child, argv = run.get("child"), run.get("argv") or [""]
+    if child is None:
+        return None
     command = _command_of(child)
     name = Path(str(argv[0])).name
     return int(child) if name and name in command else None
@@ -137,10 +142,8 @@ def stop_run(sprint: Sprint, run: str) -> bool:
         data = read_run(path)
     for pid in (_runner_pid(data), _child_pid(data)):
         if pid is not None:
-            try:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pass
     end = time.time() + _GRACE_S * 2
     while time.time() < end and not read_run(path).get("ended"):
         time.sleep(0.1)
@@ -151,7 +154,7 @@ def stop_run(sprint: Sprint, run: str) -> bool:
     return True
 
 
-class _Stopped(Exception):
+class _StoppedError(Exception):
     pass
 
 
@@ -217,7 +220,7 @@ def run(path: Path) -> int:
         _journal(data, {"type": "turn", "harness": "cursor", "said": prompt})
 
     def _on_term(_sig: int, _frame: Any) -> None:
-        raise _Stopped
+        raise _StoppedError
 
     signal.signal(signal.SIGTERM, _on_term)
     out_path, err_path = path.with_suffix(".out"), path.with_suffix(".err")
@@ -239,7 +242,7 @@ def run(path: Path) -> int:
             except subprocess.TimeoutExpired:
                 stop = "timed-out"
                 _kill_group(child)
-            except _Stopped:
+            except _StoppedError:
                 stop = "stopped"
                 _kill_group(child)
             code = child.returncode if child.returncode is not None else -1

@@ -7,35 +7,12 @@ import time
 from pathlib import Path
 
 import pytest
-import yaml
+from tests.brain.test_sprint import _git
 
-from adapter.codex import materialize_codex
-from adapter.cursor import materialize_cursor
-from adapter.init import init_workspace
 from brain import runner
 from brain import start as st
-from brain.sprint import read_state, start_sprint, write_json, write_state
-from tests.brain.test_sprint import _git, make_repo
+from brain.sprint import read_state, write_state
 from traces.normalize import is_automatic
-
-FAKE = "import sys, time\ntime.sleep(float(sys.argv[1]))\nprint('ok')\n"
-
-
-@pytest.fixture
-def sprint(tmp_path: Path):
-    ws = tmp_path / "ws"
-    init_workspace(ws, harness="claude")
-    materialize_codex(ws)
-    materialize_cursor(ws)
-    s = start_sprint(ws, "T", make_repo(tmp_path / "proj"))
-    data = yaml.safe_load((s.folder / "tasks.yaml").read_text(encoding="utf-8"))
-    data["test"] = "true"
-    data["tasks"] = [{"id": "A", "goal": "make x two", "acceptance": ["x == 2"],
-                      "coder": "claude", "auditor": "codex", "backup": "cursor"}]
-    (s.folder / "tasks.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
-    script = tmp_path / "fake.py"
-    script.write_text(FAKE, encoding="utf-8")
-    return s
 
 
 def _cmd(sprint, seconds: float):
@@ -62,7 +39,7 @@ def _finish(sprint, run: str) -> dict:
 def test_second_start_on_busy_folder_refused(sprint) -> None:
     run = _start(sprint)
     try:
-        with pytest.raises(st.StartRefused, match="live coder run"):
+        with pytest.raises(st.StartRefusedError, match="live coder run"):
             _start(sprint)
         assert read_state(sprint)["A"]["state"] == "coding"
     finally:
@@ -72,11 +49,11 @@ def test_second_start_on_busy_folder_refused(sprint) -> None:
 def test_auditor_on_coders_harness_refused(sprint) -> None:
     run = _start(sprint, seconds=0)
     _finish(sprint, run)
-    with pytest.raises(st.StartRefused, match="gate"):
+    with pytest.raises(st.StartRefusedError, match="gate"):
         _start(sprint, role="auditor")
     from brain.gate import gate
     assert gate(sprint, "A").passed
-    with pytest.raises(st.StartRefused, match="coder"):
+    with pytest.raises(st.StartRefusedError, match="coder"):
         _start(sprint, role="auditor", harness="claude")
     audit = _start(sprint, role="auditor", seconds=0)
     assert _finish(sprint, audit)["folder"] == str(sprint.workspace)
@@ -85,7 +62,7 @@ def test_auditor_on_coders_harness_refused(sprint) -> None:
 
 def test_third_attempt_needs_force(sprint) -> None:
     write_state(sprint, {"A": {"state": "hard", "failures": 2}})
-    with pytest.raises(st.StartRefused, match="hard"):
+    with pytest.raises(st.StartRefusedError, match="hard"):
         _start(sprint, seconds=0)
     run = _start(sprint, seconds=0, force=True)
     _finish(sprint, run)
@@ -93,9 +70,9 @@ def test_third_attempt_needs_force(sprint) -> None:
 
 
 def test_unwired_or_missing_harness_refused(sprint) -> None:
-    with pytest.raises(st.StartRefused, match="not installed"):
+    with pytest.raises(st.StartRefusedError, match="not installed"):
         st.start(sprint, "A", "coder", command=_cmd(sprint, 0), installed=lambda h: False)
-    with pytest.raises(st.StartRefused, match="not wired"):
+    with pytest.raises(st.StartRefusedError, match="not wired"):
         _start(sprint, harness="antigravity")
 
 

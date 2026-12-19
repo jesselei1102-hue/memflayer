@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import sys
 import time
 from pathlib import Path
@@ -113,4 +112,5 @@ def test_missing_cli_is_a_failed_run_not_a_crash(sprint: Sprint, tmp_path: Path)
                  time_limit_min=5, harness="codex")
     data = _wait(runner.run_path(sprint, "A-coder-1"))
     assert (data["stop"], data["exit"]) == ("failed", 127)
-    assert "no-such-harness-cli" in (tmp_path / "ws" / "work" / "t" / "_sprint" / "runs" / "A-coder-1.err").read_text()
+    err = tmp_path / "ws" / "work" / "t" / "_sprint" / "runs" / "A-coder-1.err"
+    assert "no-such-harness-cli" in err.read_text()

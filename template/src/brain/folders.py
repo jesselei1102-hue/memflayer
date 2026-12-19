@@ -1,12 +1,11 @@
 """Worker folders: one fixed git worktree per harness and role, beside the target repo.
 
-`<target>.brain/<harness>-coder` is made once, detached at the sprint branch, and wired for its harness
-(hook config and scripts, AGENTS.md or CLAUDE.md, the `mem` launcher), copied from the main
-workspace. Its pointer file sends every hook
-and `./mem` call to the main workspace. The wiring files are hidden from git, so a coder's
-`git add -A` cannot commit them: untracked ones through `info/exclude` (shared by every
-worktree of the repo, so they are hidden in the target's own checkout too), tracked ones that
-the wiring changed through `--skip-worktree`.
+`<target>.brain/<harness>-coder` is made once, detached at the sprint branch, and wired for
+its harness (hook config and scripts, AGENTS.md or CLAUDE.md, the `mem` launcher), copied from
+the main workspace. Its pointer file sends every hook and `./mem` call to the main workspace.
+The wiring files are hidden from git, so a coder's `git add -A` cannot commit them: untracked
+ones through `info/exclude` (shared by every worktree of the repo, so they are hidden in the
+target's own checkout too), tracked ones that the wiring changed through `--skip-worktree`.
 """
 
 from __future__ import annotations
@@ -24,11 +23,11 @@ _EXCLUDE_HEAD = "# memflayer brain mode: worker-folder wiring (safe to remove af
 _CURSOR_CLI = {"permissions": {"deny": ["Shell(git push)"]}}
 
 
-class FolderBusy(Exception):
+class FolderBusyError(Exception):
     """The folder holds uncommitted work; it cannot switch tasks."""
 
 
-class NotWired(Exception):
+class NotWiredError(Exception):
     """The main workspace is not wired for the harness, so there is nothing to copy."""
 
 
@@ -49,7 +48,7 @@ def _copy_wiring(main: Path, folder: Path, harness: str) -> None:
     """
     home, config, rules = _WIRING[harness]
     if not wired(main, harness):
-        raise NotWired(f"the workspace is not wired for {harness}: run memflayer setup for it")
+        raise NotWiredError(f"the workspace is not wired for {harness}: run memflayer setup for it")
     (folder / home).mkdir(parents=True, exist_ok=True)
     shutil.copy2(main / home / config, folder / home / config)
     if (main / home / "hooks").is_dir():
@@ -91,7 +90,8 @@ def _place_codex_hooks(sprint: Sprint, folder: Path) -> None:
 def _hide_wiring(folder: Path) -> None:
     """Hide every change the wiring made, so the folder's status is clean."""
     status = git.run_git(folder, "status", "--porcelain", "--untracked-files=all", "-z")
-    untracked, changed = [], []
+    untracked: list[str] = []
+    changed: list[str] = []
     for entry in filter(None, status.split("\0")):
         code, path = entry[:2], entry[3:]
         (untracked if code == "??" else changed).append(path)
@@ -102,7 +102,10 @@ def _hide_wiring(folder: Path) -> None:
 
 
 def prepare_folder(sprint: Sprint, harness: str, role: str = "coder") -> Path:
-    """The worker folder for `harness` in `role`, made and wired once; reuse refreshes the pointer."""
+    """The worker folder for `harness` in `role`, made and wired once.
+
+    Reusing it refreshes the pointer.
+    """
     folder = sprint.brain_root / f"{harness}-{role}"
     pointer = folder / POINTER
     if folder.exists():
@@ -111,7 +114,7 @@ def prepare_folder(sprint: Sprint, harness: str, role: str = "coder") -> Path:
             _place_codex_hooks(sprint, folder)
         return folder
     if not wired(sprint.workspace, harness):
-        raise NotWired(f"the workspace is not wired for {harness}: run memflayer setup for it")
+        raise NotWiredError(f"the workspace is not wired for {harness}: run memflayer setup for it")
     git.add_detached_worktree(sprint.target, folder, sprint.branch)
     pointer.write_text(f"{sprint.workspace}\n", encoding="utf-8")
     for name in ("System.md", "mem"):
@@ -138,7 +141,7 @@ def is_clean(folder: Path) -> bool:
 def switch_task(folder: Path, branch: str, start: str) -> None:
     """Put the folder on the task branch, made from `start` if missing. Never drops work."""
     if not is_clean(folder):
-        raise FolderBusy(f"{folder} has uncommitted changes; commit or hand them over first")
+        raise FolderBusyError(f"{folder} has uncommitted changes; commit or hand them over first")
     git.ensure_branch(folder, branch, start)
     if git.current_branch(folder) != branch:
         git.run_git(folder, "switch", "--quiet", branch)

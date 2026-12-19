@@ -9,16 +9,16 @@ import argparse
 import sys
 from pathlib import Path
 
-from brain.git import GitError
-from brain.roster import format_roster, roster
-from brain.folders import NotWired, codex_needs
+from brain.folders import NotWiredError, codex_needs
 from brain.gate import gate
+from brain.git import GitError
 from brain.harnesses import HARNESSES
-from brain.merge import MergeRefused, merge
+from brain.merge import MergeRefusedError, merge
+from brain.roster import format_roster, roster
 from brain.runner import DEFAULT_LIMIT_MIN
-from brain.start import StartRefused, start
-from brain.status import result, status, stop, wait
 from brain.sprint import SprintError, current_sprint, start_sprint
+from brain.start import StartRefusedError, start
+from brain.status import result, status, stop, wait
 
 
 def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int:
@@ -99,7 +99,9 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
         if args.command == "roster":
             sys.stdout.write(format_roster(roster(here)))
             return 0
-    except (SprintError, GitError, StartRefused, NotWired, MergeRefused, ValueError) as error:
+    except (
+        SprintError, GitError, StartRefusedError, NotWiredError, MergeRefusedError, ValueError
+    ) as error:
         sys.stderr.write(f"{error}\n")
         return 1
     return 2

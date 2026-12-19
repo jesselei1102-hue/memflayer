@@ -107,7 +107,10 @@ def test_launcher_accepts_brain(tmp_path: Path) -> None:
     init_workspace(main, harness="claude")
 
     done = subprocess.run(
-        [str(main / "mem"), "brain"], capture_output=True, text=True, env={"PATH": os.environ["PATH"]}
+        [str(main / "mem"), "brain"],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ["PATH"]},
     )
 
     assert "usage: ./mem memory|knowledge" not in done.stderr

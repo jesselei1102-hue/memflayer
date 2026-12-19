@@ -17,7 +17,8 @@ def _session(
 ) -> Path:
     folder = workspace / "memory" / "journal"
     folder.mkdir(parents=True, exist_ok=True)
-    lines = [{"type": "turn", "at": at, "turn": f"{name}-t", "session": name, "harness": "claude", "said": said}]
+    lines = [{"type": "turn", "at": at, "turn": f"{name}-t", "session": name,
+              "harness": "claude", "said": said}]
     end: dict[str, object] = {"type": "end", "at": at + 1, "turn": f"{name}-t"}
     if end_status:
         end["status"] = end_status

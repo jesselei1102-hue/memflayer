@@ -46,10 +46,10 @@ def test_every_brain_command_in_the_skill_exists() -> None:
 def test_worker_rules_travel_in_the_prompts(tmp_path: Path) -> None:
     """System.md has no room (1000 words); each worker's prompt carries its rules instead."""
     import yaml
+    from tests.brain.test_sprint import make_repo
 
     from brain import prompts
     from brain.sprint import start_sprint
-    from tests.brain.test_sprint import make_repo
 
     ws = tmp_path / "ws"
     ws.mkdir()
@@ -59,7 +59,8 @@ def test_worker_rules_travel_in_the_prompts(tmp_path: Path) -> None:
         yaml.safe_dump({"topic": "T", "target": str(sprint.target), "tasks": [task]}),
         encoding="utf-8")
     coder = prompts.coder(task, sprint)
-    for rule in ("Do not ask the operator", "Do not push", "memory propose", "report for the brain"):
+    rules = ("Do not ask the operator", "Do not push", "memory propose", "report for the brain")
+    for rule in rules:
         assert rule in coder
     auditor = prompts.auditor(task, sprint, Path("d"), Path("g"), Path("f"))
     for rule in ("Do not edit any file", "Do not write Memory", "exactly PASS or FAIL"):

@@ -104,9 +104,15 @@ def materialize_claude(workspace: Path) -> None:
     write_brain_skill(workspace)
 
 
-BRAIN_SKILL = """---
+BRAIN_DESCRIPTION = (
+    "Brain mode. Plan a sprint and send its tasks to background workers on other harnesses"
+    " (coders and auditors), then follow, audit and merge."
+    " Use when the operator asks for brain mode or /brain."
+)
+
+BRAIN_SKILL = f"""---
 name: brain
-description: Brain mode. Plan a sprint and send its tasks to background workers on other harnesses (coders and auditors), then follow, audit and merge. Use when the operator asks for brain mode or /brain.
+description: {BRAIN_DESCRIPTION}
 ---
 
 <!-- written by memflayer; it points to the workspace's own procedure -->

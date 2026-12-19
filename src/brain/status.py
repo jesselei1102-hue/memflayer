@@ -17,7 +17,14 @@ import yaml
 from brain import runner
 from brain.gate import gate
 from brain.sprint import (
-    Sprint, SprintError, add_failure, find_task, load_tasks, read_json, set_state, task_state,
+    Sprint,
+    SprintError,
+    add_failure,
+    find_task,
+    load_tasks,
+    read_json,
+    set_state,
+    task_state,
     write_json,
 )
 
@@ -61,13 +68,16 @@ def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
     except SprintError:
         return lines
     if run.get("stop") == "out-of-usage" and task.get("backup"):
-        lines.append(f"  backup: `./mem brain start {task_id} --role {role} --harness {task['backup']}`")
+        backup = f"./mem brain start {task_id} --role {role} --harness {task['backup']}"
+        lines.append(f"  backup: `{backup}`")
     if run.get("stop") != "finished":
         return lines
     if role == "coder":
         result = gate(sprint, task_id, folder=Path(str(run["folder"])))
         if result.passed:
-            lines.append(f"gate {task_id}: passed; next: `./mem brain start {task_id} --role auditor`")
+            lines.append(
+                f"gate {task_id}: passed; next: `./mem brain start {task_id} --role auditor`"
+            )
         else:
             lines.append(f"gate {task_id}: FAILED at {result.step} "
                          f"({task_state(sprint, task_id).get('failures')} failures)")
@@ -83,7 +93,9 @@ def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
         elif found == "FAIL":
             set_state(sprint, task_id, "audit-failed")
             count = add_failure(sprint, task_id)
-            lines.append(f"audit {task_id}: FAIL ({count} failures); reasons in audits/{task_id}.md")
+            lines.append(
+                f"audit {task_id}: FAIL ({count} failures); reasons in audits/{task_id}.md"
+            )
         else:
             set_state(sprint, task_id, "hard", force=True)
             lines.append(f"audit {task_id}: no PASS or FAIL line; now a hard case for the brain")
@@ -169,14 +181,17 @@ def status(sprint: Sprint) -> str:
 def result(sprint: Sprint, task_id: str) -> str:
     find_task(sprint, task_id)
     out = []
-    coders = [r for r in runner.runs(sprint) if r.get("task") == task_id and r.get("role") == "coder"]
+    coders = [
+        r for r in runner.runs(sprint) if r.get("task") == task_id and r.get("role") == "coder"
+    ]
     if coders:
         last = coders[-1]
         out += [f"## coder {last['run']} ({last.get('harness')}): {describe_stop(last)}",
                 str(last.get("reply") or "(no reply)")]
     checked = read_json(sprint.folder / "gate" / f"{task_id}.json")
     if isinstance(checked, dict):
-        out += [f"## gate: {'passed' if checked.get('passed') else 'FAILED at ' + str(checked.get('step'))}",
+        verdict = "passed" if checked.get("passed") else f"FAILED at {checked.get('step')}"
+        out += [f"## gate: {verdict}",
                 "\n".join(str(checked.get("output_tail") or "").splitlines()[-20:])]
     audit = sprint.folder / "audits" / f"{task_id}.md"
     if audit.is_file():
@@ -188,7 +203,10 @@ def stop(sprint: Sprint, task_id: str | None = None) -> list[str]:
     """Stop the live runs of one task, or of the whole sprint. Returns the runs stopped."""
     stopped = []
     for run in runner.runs(sprint):
-        if runner.alive(run) and (task_id is None or run.get("task") == task_id):
-            if runner.stop_run(sprint, str(run["run"])):
+        if (
+            runner.alive(run)
+            and (task_id is None or run.get("task") == task_id)
+            and runner.stop_run(sprint, str(run["run"]))
+        ):
                 stopped.append(str(run["run"]))
     return stopped

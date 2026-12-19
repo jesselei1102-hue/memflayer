@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 import yaml
+from tests.brain.test_sprint import _git, make_repo
 
 from brain import merge as bm
 from brain.sprint import read_state, start_sprint, write_json, write_state
-from tests.brain.test_sprint import _git, make_repo
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ def _task_commit(sprint, task: str, text: str) -> None:
 
 def test_merge_requires_passed(sprint) -> None:
     _task_commit(sprint, "A", "x = 2\n")
-    with pytest.raises(bm.MergeRefused, match="passed"):
+    with pytest.raises(bm.MergeRefusedError, match="passed"):
         bm.merge(sprint, "A")
 
 

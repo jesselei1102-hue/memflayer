@@ -307,7 +307,8 @@ def test_hot_set_lists_the_skills_to_pick_from(
 
     memory_main(["hot-set", "--memory-dir", str(memory_dir), "--format", "yaml"])
     skills = yaml.safe_load(capsys.readouterr().out)["skills"]
-    assert {item["id"] for item in skills} == {"analyze", "brain", "brainstorm", "report", "research"}
+    expected = {"analyze", "brain", "brainstorm", "report", "research"}
+    assert {item["id"] for item in skills} == expected
 
 
 def test_hot_set_without_skills_says_none(

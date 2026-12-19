@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from tests.brain.test_sprint import _git, make_repo
 
 from adapter.init import init_workspace
 from brain import folders, gate, runner
 from brain.sprint import read_state, start_sprint, write_json
-from tests.brain.test_sprint import _git, make_repo
 
 
 def _set(sprint, **fields) -> None:

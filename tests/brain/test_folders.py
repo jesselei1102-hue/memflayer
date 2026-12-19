@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import pytest
+from tests.brain.test_sprint import _git, make_repo
 
 from adapter.antigravity import materialize_antigravity
 from adapter.codex import materialize_codex
@@ -13,7 +13,6 @@ from adapter.cursor import materialize_cursor
 from adapter.init import init_workspace
 from brain import POINTER, folders
 from brain.sprint import start_sprint
-from tests.brain.test_sprint import _git, make_repo
 
 
 @pytest.fixture
@@ -55,7 +54,7 @@ def test_reuse_keeps_work(sprint) -> None:
 def test_switch_refuses_dirty_folder(sprint) -> None:
     folder = folders.prepare_folder(sprint, "claude", "coder")
     (folder / "a.py").write_text("x = 3\n", encoding="utf-8")
-    with pytest.raises(folders.FolderBusy):
+    with pytest.raises(folders.FolderBusyError):
         folders.switch_task(folder, sprint.task_branch("A"), sprint.branch)
 
 
@@ -93,7 +92,7 @@ def test_unwired_harness_refused(tmp_path: Path) -> None:
     ws = tmp_path / "ws"
     init_workspace(ws, harness="claude")
     sprint = start_sprint(ws, "T", make_repo(tmp_path / "proj"))
-    with pytest.raises(folders.NotWired):
+    with pytest.raises(folders.NotWiredError):
         folders.prepare_folder(sprint, "codex", "coder")
     assert not (sprint.brain_root / "codex-coder").exists()
 

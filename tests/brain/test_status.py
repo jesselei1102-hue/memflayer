@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from tests.brain.test_start import _start
 
 from brain import runner
 from brain import status as bs
 from brain.sprint import read_state, write_json
-from tests.brain.test_start import _start, sprint  # noqa: F401  (sprint is a fixture)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

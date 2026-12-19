@@ -8,17 +8,17 @@ from pathlib import Path
 
 import pytest
 import yaml
+from tests.brain.test_sprint import _git
+from tests.brain.test_start import _finish, _start
 
 from brain import gate as bg
 from brain import merge as bm
 from brain import runner
 from brain import start as st
 from brain import status as bs
-from brain.sprint import read_state, write_json, write_state
+from brain.sprint import write_json, write_state
 from memory.__main__ import main as memory_main
 from memory.lifecycle import propose_fact
-from tests.brain.test_sprint import _git
-from tests.brain.test_start import _cmd, _finish, _start, sprint  # noqa: F401
 
 
 def _prompt(sprint, run: str) -> str:
@@ -44,7 +44,7 @@ def test_retry_prompt_carries_the_note_and_earlier_results(sprint) -> None:
 def test_backup_refused_while_a_coder_holds_the_task(sprint) -> None:
     run = _start(sprint, seconds=30)
     try:
-        with pytest.raises(st.StartRefused, match="stop"):
+        with pytest.raises(st.StartRefusedError, match="stop"):
             _start(sprint, harness="cursor")
     finally:
         runner.stop_run(sprint, run)
@@ -57,7 +57,7 @@ def test_auditor_refused_when_branch_moved_after_the_gate(sprint) -> None:
     assert bg.gate(sprint, "A").passed
     (folder / "a.py").write_text("x = 9\n", encoding="utf-8")
     _git(folder, "commit", "-qam", "untested")
-    with pytest.raises(st.StartRefused, match="gate"):
+    with pytest.raises(st.StartRefusedError, match="gate"):
         _start(sprint, role="auditor", seconds=0)
 
 
@@ -68,7 +68,7 @@ def test_merge_refused_when_branch_moved_after_the_gate(sprint) -> None:
     (folder / "a.py").write_text("x = 9\n", encoding="utf-8")
     _git(folder, "commit", "-qam", "untested")
     write_state(sprint, {"A": {"state": "passed", "failures": 0}})
-    with pytest.raises(bm.MergeRefused, match="gate"):
+    with pytest.raises(bm.MergeRefusedError, match="gate"):
         bm.merge(sprint, "A")
 
 
@@ -98,10 +98,11 @@ def test_wait_acts_once_even_when_acting_fails(sprint, monkeypatch) -> None:
 
 # Important 6: a target's tracked rule files are not overwritten.
 def test_tracked_agents_md_is_kept(tmp_path: Path) -> None:
+    from tests.brain.test_sprint import make_repo
+
     from adapter.init import init_workspace
     from brain import folders
     from brain.sprint import start_sprint
-    from tests.brain.test_sprint import make_repo
 
     ws = tmp_path / "ws"
     init_workspace(ws, harness="claude")

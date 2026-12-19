@@ -86,7 +86,8 @@ def test_parallel_proposals_keep_every_entry(tmp_path: Path) -> None:
     # The same opening words give every process the same id in the same second.
     workers = [
         subprocess.Popen(
-            [sys.executable, "-m", "memory", "propose", "fact", f"Every exported file uses UTF-8 encoding, case {n}.",
+            [sys.executable, "-m", "memory", "propose", "fact",
+             f"Every exported file uses UTF-8 encoding, case {n}.",
              "--workspace", str(ws)],
             env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
         )

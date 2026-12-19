@@ -30,7 +30,8 @@ CLIS = {"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigra
 
 def mark(prompt: str, *, topic: str, run_id: str) -> str:
     """Wrap a prompt in the brain marker: the Journal records it as automatic."""
-    return f'<agent-message from="brain" sprint="{topic}" run="{run_id}">\n{prompt}\n</agent-message>'
+    opening = f'<agent-message from="brain" sprint="{topic}" run="{run_id}">'
+    return f"{opening}\n{prompt}\n</agent-message>"
 
 
 def command(
@@ -58,7 +59,9 @@ def command(
         return ["cursor-agent", "-p", "--trust", "--mode", "ask", "--output-format", "json", prompt]
     if harness == "antigravity":
         if coder:
-            return ["agy", "-p", prompt, "--dangerously-skip-permissions", "--output-format", "json"]
+            return [
+                "agy", "-p", prompt, "--dangerously-skip-permissions", "--output-format", "json"
+            ]
         return ["agy", "-p", prompt, "--mode", "plan", "--output-format", "json"]
     raise ValueError(f"unknown harness {harness}")
 

@@ -15,7 +15,15 @@ from pathlib import Path
 from typing import Literal
 
 from brain import folders, git, runner
-from brain.sprint import Sprint, SprintError, add_failure, find_task, load_tasks, set_state, write_json
+from brain.sprint import (
+    Sprint,
+    SprintError,
+    add_failure,
+    find_task,
+    load_tasks,
+    set_state,
+    write_json,
+)
 
 LOCK_FILES = ("uv.lock", "package-lock.json", "pnpm-lock.yaml", "poetry.lock")
 TAIL_LINES = 200
@@ -31,7 +39,9 @@ class GateResult:
 
 def coder_folder(sprint: Sprint, task_id: str) -> Path:
     """The folder of the task's last coder run."""
-    coders = [r for r in runner.runs(sprint) if r.get("task") == task_id and r.get("role") == "coder"]
+    coders = [
+        r for r in runner.runs(sprint) if r.get("task") == task_id and r.get("role") == "coder"
+    ]
     if not coders:
         raise SprintError(f"task {task_id} has no coder run yet")
     return Path(str(coders[-1]["folder"]))
@@ -47,6 +57,12 @@ def _lock_hash(folder: Path) -> str:
     return digest.hexdigest()
 
 
+def _text(data: str | bytes | None) -> str:
+    if isinstance(data, bytes):
+        return data.decode("utf-8", errors="replace")
+    return data or ""
+
+
 def _sh(command: str, folder: Path) -> tuple[int, str]:
     try:
         done = subprocess.run(
@@ -54,7 +70,9 @@ def _sh(command: str, folder: Path) -> tuple[int, str]:
             timeout=COMMAND_LIMIT_S, stdin=subprocess.DEVNULL, check=False,
         )
     except subprocess.TimeoutExpired as error:
-        return 124, f"{error.output or ''}{error.stderr or ''}\ntimed out after {COMMAND_LIMIT_S}s"
+        # The captured output can be bytes even with text=True.
+        output = _text(error.output) + _text(error.stderr)
+        return 124, f"{output}\ntimed out after {COMMAND_LIMIT_S}s"
     except OSError as error:
         return 127, str(error)
     return done.returncode, (done.stdout or "") + (done.stderr or "")
