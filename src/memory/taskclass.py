@@ -24,11 +24,10 @@ from typing import Any
 
 MAX_LABEL_STEPS = 6
 
-HOST_CONTROL_PREFIXES: tuple[str, ...] = ("ccd_", "cursor-app-control", "codex_app", "cua_repl")
+HOST_CONTROL_PREFIXES: tuple[str, ...] = ("ccd_", "cursor-app-control", "codex_app")
 """MCP servers that drive the agent app itself, not the operator's work: the Claude
-desktop app's `ccd_*` (chapters, panes, PR binding), Cursor's app control, the Codex
-app's own (`open_in_codex`), and the ChatGPT/Codex app's computer control (`cua_repl`),
-which grouped unrelated runs into one task class by its `js` calls."""
+desktop app's `ccd_*` (chapters, panes, PR binding), Cursor's app control, and the
+Codex app's own (`open_in_codex`)."""
 
 
 def is_host_control(server: str) -> bool:

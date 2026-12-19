@@ -16,7 +16,6 @@ import yaml
 
 from journal.relay import ago, before_line, sender, session_before, tool_summary
 from journal.store import Session, sessions
-from traces.normalize import words_typed
 
 
 def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int:
@@ -94,8 +93,7 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
 
 def _row(session: Session, now: float) -> dict[str, Any]:
     opened = next((turn for turn in session.turns if turn.by_operator), session.turns[0])
-    # What the operator typed: the Codex app wraps it in selection, file and annotation blocks.
-    first = " ".join((words_typed(opened.said) or opened.said).split())
+    first = " ".join(opened.said.split())
     return {
         "session": session.id,
         "harness": session.harness,
