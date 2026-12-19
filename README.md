@@ -24,7 +24,8 @@ Switch tools in the middle of a task: when Codex runs out of quota, open Claude 
 
 See this quick demo for cross agent memory sharing:
 
-https://github.com/user-attachments/assets/f3681e1e-e366-467b-970f-4b5305049fdb
+https://github.com/user-attachments/assets/85d1b45f-08bf-4687-be1c-5b5e114edf23
+
 
 See the quick demo for the brain mode:
 
