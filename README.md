@@ -1,3 +1,7 @@
+
+
+https://github.com/user-attachments/assets/4456c2fe-d291-4414-a99f-3471837b0300
+
 # memflayer
 
 **English** | [简体中文](./README.zh-CN.md)
@@ -21,7 +25,14 @@ Switch tools in the middle of a task: when Codex runs out of quota, open Claude 
 
 ## What it looks like
 
-See this quick demo for cross agent memory sharing
+See this quick demo for cross agent memory sharing:
+
+https://github.com/user-attachments/assets/f3681e1e-e366-467b-970f-4b5305049fdb
+
+See the quick demo for the brain mode:
+
+https://github.com/user-attachments/assets/4acf693f-64bd-4803-b235-4464ab9ca910
+
 
 
 ## Quick start
