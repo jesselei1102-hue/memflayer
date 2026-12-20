@@ -11,14 +11,17 @@ import json
 import os
 import re
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
-from typing import Any
+from typing import Any, ParamSpec, TypeVar
 
 import yaml
 
 from brain import git
 from brain.harnesses import HARNESSES
+from memory.storage import file_lock
 
 STATES = (
     "planned", "coding", "gate-failed", "auditing", "audit-failed",
@@ -66,11 +69,33 @@ class Sprint:
 
     @property
     def sprint_tree(self) -> Path:
-        return self.brain_root / "sprint"
+        # Existing 0.7.0 sprints keep their worktree. New topics never displace one.
+        legacy = self.brain_root / "sprint"
+        if git.is_repo(legacy) and git.current_branch(legacy) == self.branch:
+            return legacy
+        return self.brain_root / "sprints" / self.slug
 
     def task_branch(self, task_id: str) -> str:
         """`brain/<slug>--<task>`: git cannot hold `brain/<slug>` and `brain/<slug>/<task>` both."""
         return f"{self.branch}--{task_id}"
+
+
+_P = ParamSpec("_P")
+_T = TypeVar("_T")
+
+
+def exclusive(
+    fn: Callable[_P, _T],
+) -> Callable[_P, _T]:
+    """Serialize branch changes and state updates, never the workers themselves."""
+    @wraps(fn)
+    def locked(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+        sprint = args[0] if args else kwargs["sprint"]
+        assert isinstance(sprint, Sprint)
+        with file_lock(sprint.brain_root / ".operations.lock"):
+            return fn(*args, **kwargs)
+
+    return locked
 
 
 def _skeleton(topic: str, target: Path) -> str:
@@ -97,8 +122,12 @@ def start_sprint(workspace: Path, topic: str, target: Path | None) -> Sprint:
     if not git.is_repo(target):
         raise SprintError(f"{target} is not a git repo (brain mode works on a git repo)")
     sprint = Sprint(workspace, topic, target)
-    git.ensure_branch(target, sprint.branch, "HEAD")
-    git.ensure_worktree(target, sprint.sprint_tree, sprint.branch)
+    with file_lock(sprint.brain_root / ".operations.lock"):
+        if (sprint.folder / "tasks.yaml").is_file():
+            prior = load_sprint(workspace, topic)
+            if prior.topic != topic or prior.target != target:
+                raise SprintError(f"{sprint.folder} belongs to {prior.topic!r} in {prior.target}")
+        git.ensure_worktree(target, sprint.sprint_tree, sprint.branch)
     sprint.folder.mkdir(parents=True, exist_ok=True)
     tasks = sprint.folder / "tasks.yaml"
     if not tasks.exists():

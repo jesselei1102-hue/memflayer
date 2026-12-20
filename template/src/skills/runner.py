@@ -104,7 +104,17 @@ def run(workspace: Path, request: RunRequest, *, now: datetime | None = None) ->
         arguments += ["--in-place", str(folder)]
     watched = _watched_folders(workspace, request.input, request.in_place, output)
     before = _snapshot(watched) if request.apply else {}
-    produced = _script(workspace, entry, arguments)
+    try:
+        produced = _script(workspace, entry, arguments)
+    except (RefusedError, OSError, UnicodeError) as exc:
+        if request.apply:
+            partial, _ = _compare(before, _snapshot(watched))
+            if partial:
+                recovery = _write_map(output, partial)
+                raise RefusedError(
+                    f"{exc}\nPartial changes: {len(partial)} renamed; undo map: {recovery}"
+                ) from exc
+        raise
 
     lines: list[str] = []
     if reviewed:
@@ -283,7 +293,15 @@ def _compare(
 def _write_map(output: Path, moved: list[tuple[Path, Path]]) -> Path:
     output.mkdir(parents=True, exist_ok=True)
     path = output / "in-place-map.csv"
-    with path.open("w", encoding="utf-8", newline="") as handle:
+    suffix = 1
+    while True:
+        try:
+            handle = path.open("x", encoding="utf-8", newline="")
+            break
+        except FileExistsError:
+            suffix += 1
+            path = output / f"in-place-map-{suffix}.csv"
+    with handle:
         writer = csv.writer(handle)
         writer.writerow(["old", "new"])
         writer.writerows([str(old), str(new)] for old, new in moved)

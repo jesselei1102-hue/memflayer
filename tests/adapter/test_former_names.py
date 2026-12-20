@@ -53,9 +53,17 @@ def test_a_stamp_written_before_the_rename_still_gives_its_version(tmp_path: Pat
 
 
 def test_the_former_launchers_pass_on_to_mem_and_absent_ones_are_not_made(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import hashlib
+
+    from adapter.vendor import _FORMER_DIGESTS
+
     (tmp_path / "a0").write_text("#!/bin/sh\nold launcher\n", encoding="utf-8")
+    assert _forward_former_launchers(tmp_path) == []
+    original = (tmp_path / "a0").read_bytes()
+    assert original == b"#!/bin/sh\nold launcher\n"
+    monkeypatch.setitem(_FORMER_DIGESTS, "a0", {hashlib.sha256(original).hexdigest()})
     assert _forward_former_launchers(tmp_path) == ["a0"]
     assert (tmp_path / "a0").read_text(encoding="utf-8") == FORMER_LAUNCHERS["a0"]
     assert not (tmp_path / "a0.cmd").exists()

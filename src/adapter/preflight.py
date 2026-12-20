@@ -137,21 +137,20 @@ def _first_command(config: Path, harness: str) -> str | None:
     return None
 
 
-def _event_entry_lists(loaded: dict[str, object], harness: str) -> list[list[object]]:
-    """Lists of hook entries across events, for either `{"hooks": ...}` or named-hook configs."""
+def _event_maps(
+    loaded: dict[str, object], harness: str,
+) -> list[dict[str, object]]:
+    """Both command discovery and event coverage must respect disabled named hooks."""
     if harness == "antigravity":
-        lists: list[list[object]] = []
-        for spec in loaded.values():
-            if not isinstance(spec, dict):
-                continue
-            for key, entries in spec.items():
-                if key != "enabled" and isinstance(entries, list):
-                    lists.append(entries)
-        return lists
+        return [spec for spec in loaded.values()
+                if isinstance(spec, dict) and spec.get("enabled") is not False]
     hooks = loaded.get("hooks")
-    if not isinstance(hooks, dict):
-        return []
-    return [entries for entries in hooks.values() if isinstance(entries, list)]
+    return [hooks] if isinstance(hooks, dict) else []
+
+
+def _event_entry_lists(loaded: dict[str, object], harness: str) -> list[list[object]]:
+    return [entries for spec in _event_maps(loaded, harness)
+            for entries in spec.values() if isinstance(entries, list)]
 
 
 def run_preflight(
@@ -166,7 +165,7 @@ def run_preflight(
     interpreter = hook_interpreter(workspace)
     checks.append(_check_yaml_importable(workspace, interpreter))
     checks.append(_check_hook_round_trip(workspace))
-    checks.append(_check_hook_events(workspace))
+    checks.append(_check_hook_events(workspace, strict=strict))
     checks.append(_check_version_skew(workspace, framework_root, strict=strict))
     checks.append(_check_conventions(workspace, framework_root))
     checks.append(_check_instructions(workspace))
@@ -548,7 +547,7 @@ def _round_trip(workspace: Path, harness: str, wired_command: str) -> str | None
     return f"{detail} — {reason}" if reason else detail
 
 
-def _check_hook_events(workspace: Path) -> Check:
+def _check_hook_events(workspace: Path, *, strict: bool = False) -> Check:
     """Every event this memflayer registers is wired, not only the ones it once did.
 
     A new event reaches a workspace only through `materialize`; until then the round
@@ -572,6 +571,16 @@ def _check_hook_events(workspace: Path) -> Check:
         )
         if present is None:
             continue
+        if harness == "antigravity" and not present:
+            specs = json.loads(path.read_text(encoding="utf-8"))
+            for name in ("memflayer", "agentroot"):
+                spec = specs.get(name)
+                if isinstance(spec, dict) and spec.get("enabled") is False:
+                    return Check(
+                        "hook events", "fail" if strict else "warn",
+                        f"Antigravity hook {name} is disabled in {config}",
+                        "Enable the named hook to record Antigravity sessions.",
+                    )
         wired += 1
         absent = [
             event if matcher is None else f"{event} {matcher}"
@@ -605,17 +614,8 @@ def _wired_events(
         return None
     if not isinstance(loaded, dict):
         return None
-    event_maps: list[dict[str, object]] = []
-    if harness == "antigravity":
-        for spec in loaded.values():
-            if isinstance(spec, dict):
-                event_maps.append({k: v for k, v in spec.items() if k != "enabled"})
-    else:
-        hooks = loaded.get("hooks")
-        if isinstance(hooks, dict):
-            event_maps.append(hooks)
     wired: set[tuple[str, str | None]] = set()
-    for event_map in event_maps:
+    for event_map in _event_maps(loaded, harness):
         for event, groups in event_map.items():
             if not isinstance(groups, list):
                 continue
@@ -627,7 +627,7 @@ def _wired_events(
                     for nested in group.get("hooks") or []
                     if isinstance(nested, dict)
                 ]
-                if any("write-trace.py" in item for item in commands):
+                if any(runs_trace_hook(item, harness) for item in commands):
                     matcher = group.get("matcher")
                     wired.add(
                         (event, str(matcher) if (matchers and matcher is not None) else None)

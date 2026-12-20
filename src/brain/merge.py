@@ -12,6 +12,7 @@ from brain import git
 from brain.sprint import (
     Sprint,
     add_failure,
+    exclusive,
     find_task,
     load_tasks,
     read_json,
@@ -25,6 +26,7 @@ class MergeRefusedError(Exception):
     """The task cannot be merged now; the message says why."""
 
 
+@exclusive
 def merge(sprint: Sprint, task_id: str) -> tuple[Literal["merged", "conflict"], str]:
     """Merge the task branch into the sprint branch. Returns the outcome and what to say."""
     find_task(sprint, task_id)
@@ -41,11 +43,16 @@ def merge(sprint: Sprint, task_id: str) -> tuple[Literal["merged", "conflict"], 
     if not gated or gated != head:
         raise MergeRefusedError(f"{branch} is not the commit its gate passed; gate and audit "
                            f"it again before merging")
+    audit = read_json(sprint.folder / "audits" / f"{task_id}.json")
+    if not (isinstance(audit, dict) and audit.get("passed") and audit.get("commit") == head):
+        raise MergeRefusedError(f"{branch} needs an audit of its gated commit")
+    if not git.belongs_to(sprint.target, tree) or git.current_branch(tree) != sprint.branch:
+        raise MergeRefusedError(f"{tree} must be on {sprint.branch} in {sprint.target}")
     if git.run_git(tree, "status", "--porcelain"):
         raise MergeRefusedError(f"{tree} has uncommitted changes; clean it before merging")
     try:
         git.run_git(tree, "merge", "--no-ff", "--no-edit", "-m",
-                    f"brain: merge task {task_id} ({sprint.topic})", branch)
+                    f"brain: merge task {task_id} ({sprint.topic})", head)
     except git.GitError as error:
         conflicted = git.run_git(tree, "diff", "--name-only", "--diff-filter=U", check=False)
         git.run_git(tree, "merge", "--abort", check=False)
@@ -55,6 +62,10 @@ def merge(sprint: Sprint, task_id: str) -> tuple[Literal["merged", "conflict"], 
         return "conflict", (f"task {task_id} conflicts with the sprint branch in {files}; "
                             f"merge aborted ({count} failures). Send it back to the coder to "
                             f"merge {sprint.branch} into {branch} and resolve.")
+    tip = git.run_git(sprint.target, "rev-parse", f"refs/heads/{sprint.branch}")
+    if (git.current_branch(tree) != sprint.branch
+            or git.run_git(tree, "merge-base", head, tip) != head):
+        raise MergeRefusedError(f"could not verify the merge into {sprint.branch}")
     set_state(sprint, task_id, "merged")
     states = read_state(sprint)
     left = [str(t["id"]) for t in load_tasks(sprint)["tasks"]

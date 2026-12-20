@@ -7,6 +7,7 @@ otherwise unknown until the first run.
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -47,8 +48,12 @@ def cli_path(harness: str, which: Callable[[str], str | None] = shutil.which) ->
 def wired(workspace: Path, harness: str) -> bool:
     path = workspace / HOOK_FILES[harness]
     try:
-        return "write-trace" in path.read_text(encoding="utf-8")
-    except OSError:
+        config = json.loads(path.read_text(encoding="utf-8"))
+        if harness == "antigravity" and isinstance(config, dict):
+            config = {k: v for k, v in config.items()
+                      if not isinstance(v, dict) or v.get("enabled") is not False}
+        return "write-trace.py" in json.dumps(config)
+    except (OSError, ValueError):
         return False
 
 

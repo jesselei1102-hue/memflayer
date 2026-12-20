@@ -20,6 +20,7 @@ from brain.sprint import (
     Sprint,
     SprintError,
     add_failure,
+    exclusive,
     find_task,
     load_tasks,
     read_json,
@@ -27,6 +28,7 @@ from brain.sprint import (
     task_state,
     write_json,
 )
+from brain.start import task_head
 
 
 def _seen_path(sprint: Sprint) -> Path:
@@ -60,7 +62,13 @@ def verdict(reply: str) -> str | None:
     return found.group(1) if found else None
 
 
+@exclusive
 def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
+    seen = set(read_json(_seen_path(sprint)) or [])
+    if run["run"] in seen:
+        return []
+    # Claim inside the same target lock as the action, including concurrent wait commands.
+    write_json(_seen_path(sprint), sorted(seen | {run["run"]}))
     task_id, role = str(run.get("task")), str(run.get("role"))
     lines = [f"{run['run']} ({run.get('harness')}): {describe_stop(run)}"]
     try:
@@ -73,7 +81,10 @@ def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
     if run.get("stop") != "finished":
         return lines
     if role == "coder":
-        result = gate(sprint, task_id, folder=Path(str(run["folder"])))
+        checked = read_json(sprint.folder / "gate" / f"{task_id}.json")
+        if isinstance(checked, dict) and checked.get("run") == run["run"]:
+            return [*lines, f"gate {task_id}: already processed"]
+        result = gate(sprint, task_id, folder=Path(str(run["folder"])), run_id=run["run"])
         if result.passed:
             lines.append(
                 f"gate {task_id}: passed; next: `./mem brain start {task_id} --role auditor`"
@@ -83,11 +94,20 @@ def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
                          f"({task_state(sprint, task_id).get('failures')} failures)")
             lines.append("  " + "\n  ".join(result.output_tail.splitlines()[-15:]))
     elif role == "auditor":
+        path = sprint.folder / "audits" / f"{task_id}.json"
+        receipt = read_json(path)
+        checked = read_json(sprint.folder / "gate" / f"{task_id}.json")
+        if (not isinstance(receipt, dict) or receipt.get("run") != run["run"]
+                or not isinstance(checked, dict) or not checked.get("passed")
+                or not receipt.get("commit") or receipt["commit"] != checked.get("commit")
+                or receipt["commit"] != task_head(sprint, task_id)):
+            return [*lines, f"audit {task_id}: stale result ignored; gate and audit again"]
         reply = str(run.get("reply") or "")
         (sprint.folder / "audits").mkdir(parents=True, exist_ok=True)
         (sprint.folder / "audits" / f"{task_id}.md").write_text(reply + "\n", encoding="utf-8")
         found = verdict(reply)
         if found == "PASS":
+            write_json(path, {**receipt, "passed": True})
             set_state(sprint, task_id, "passed")
             lines.append(f"audit {task_id}: PASS; next: `./mem brain merge {task_id}`")
         elif found == "FAIL":
@@ -104,16 +124,14 @@ def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
 
 def wait(sprint: Sprint, *, timeout_s: float = 240, poll_s: float = 5) -> list[str]:
     """Wait until a run ends that no wait reported yet, act on it, and say what happened."""
-    seen = set(read_json(_seen_path(sprint)) or [])
     end = time.time() + timeout_s
     while True:
         found = runner.runs(sprint)
+        seen = set(read_json(_seen_path(sprint)) or [])
         new = [r for r in found if r.get("ended") and r.get("run") not in seen]
         if new:
             lines: list[str] = []
             for run in new:
-                seen.add(str(run["run"]))  # recorded before acting: never acted on twice
-                write_json(_seen_path(sprint), sorted(seen))
                 try:
                     lines += _act(sprint, run)
                 except Exception as error:  # a broken git or gate must not lose the others
@@ -131,13 +149,16 @@ def wait(sprint: Sprint, *, timeout_s: float = 240, poll_s: float = 5) -> list[s
 def _usage(sprint: Sprint) -> dict[str, dict[str, int]]:
     """Tokens per run id, summed from the Traces whose task carries that run's marker."""
     totals: dict[str, dict[str, int]] = {}
+    marker = re.compile(
+        rf'<agent-message from="brain" sprint="{re.escape(sprint.topic)}" run="([^"]+)">'
+    )
     for path in (sprint.workspace / "memory" / "traces").glob("*.yaml"):
         try:
             trace = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except (OSError, yaml.YAMLError):
             continue
         asked, usage = str(trace.get("task_as_asked") or ""), trace.get("usage") or {}
-        found = re.search(r'<agent-message from="brain"[^>]*\brun="([^"]+)"', asked)
+        found = marker.search(asked)
         if not found or not isinstance(usage, dict):
             continue
         entry = totals.setdefault(found.group(1), {"in": 0, "cached": 0, "out": 0})

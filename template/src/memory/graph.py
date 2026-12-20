@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 import yaml
 
+from memory.storage import serialized, write_whole
 from memory.text import legacy_slug, sentence_key, slug
 
 _AUTHORS = frozenset({"human", "agent"})
@@ -105,6 +106,7 @@ def parse_graph(path: Path) -> MemoryGraph:
     )
 
 
+@serialized
 def record_entity(
     graph_path: Path,
     *,
@@ -134,6 +136,7 @@ def record_entity(
     return entity
 
 
+@serialized
 def record_edge(
     graph_path: Path,
     *,
@@ -197,6 +200,7 @@ def resolve_entity(graph: MemoryGraph, ref: str) -> GraphEntity | None:
     return matches[0] if matches else None
 
 
+@serialized
 def write_entity(
     graph_path: Path,
     label: str,
@@ -248,6 +252,7 @@ def write_entity(
     return EntityWritten(entity, created=True)
 
 
+@serialized
 def write_link(
     graph_path: Path,
     from_ref: str,
@@ -295,6 +300,7 @@ def write_link(
     return LinkWritten(edge, tuple(created))
 
 
+@serialized
 def repoint_fact_ids(graph_path: Path, mapping: dict[str, str | None]) -> int:
     """Move entity links off Facts that were replaced (→ the new id) or withdrawn (→ None).
 
@@ -321,6 +327,7 @@ def repoint_fact_ids(graph_path: Path, mapping: dict[str, str | None]) -> int:
     return changed
 
 
+@serialized
 def confirm_graph_item(
     graph_path: Path, *, kind: GraphKind, id: str
 ) -> GraphEntity | GraphEdge:
@@ -353,6 +360,7 @@ def confirm_graph_item(
     raise ValueError(f"kind must be entity or edge, got {kind!r}")
 
 
+@serialized
 def retire_graph_item(
     graph_path: Path, *, kind: GraphKind, id: str
 ) -> GraphEntity | GraphEdge:
@@ -744,4 +752,4 @@ def _write_graph(path: Path, graph: MemoryGraph) -> None:
         "edges": [_edge_to_mapping(item) for item in graph.edges],
     }
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(payload, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    write_whole(path, yaml.safe_dump(payload, sort_keys=False, allow_unicode=True))

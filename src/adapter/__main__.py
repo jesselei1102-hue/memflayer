@@ -33,6 +33,7 @@ from adapter.vendor import (
     plan_conventions,
     plan_upgrade,
     read_stamp,
+    runtime_conflicts,
     sync_template,
 )
 from traces.backfill import backfill_usage
@@ -197,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Every refusal comes before the first write, so a refused upgrade changes nothing.
     problems = harness_problems(workspace, harnesses)
+    problems.extend(runtime_conflicts(workspace))
     decision = plan_upgrade(workspace, framework_root=FRAMEWORK_ROOT)
     plan = plan_conventions(workspace, framework_root=FRAMEWORK_ROOT)
     owned = (*plan.writes, *plan.edited, *LAUNCHERS, f"src/{STAMP_NAME}")

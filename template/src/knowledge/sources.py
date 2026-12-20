@@ -20,6 +20,7 @@ from typing import Any
 
 import yaml
 
+from memory.storage import write_whole
 from memory.text import slug
 
 TYPES: tuple[str, ...] = ("docs", "index", "raw")
@@ -176,11 +177,6 @@ def add_source(
             destination = home / identifier / target.name
             if destination.parent.exists():
                 raise ValueError(f"knowledge/{identifier}/ already exists; pass a different --id")
-            destination.parent.mkdir(parents=True)
-            if target.is_dir():
-                shutil.copytree(target, destination)
-            else:
-                shutil.copy2(target, destination)
             copied_from = str(target)
             target, path, id = destination, str(destination), identifier
         stored = _stored_path(workspace, target, given=path)
@@ -220,7 +216,23 @@ def add_source(
     if copied_from:
         payload["copied_from"] = copied_from
     source = _from_mapping(payload, where="new source")
-    _write(workspace, [*(item.raw for item in record), payload])
+    # No filesystem side effects until the whole declaration has passed validation.
+    records = [*(item.raw for item in record), payload]
+    if copied_from:
+        original = Path(copied_from)
+        destination.parent.mkdir(parents=True, exist_ok=False)
+        try:
+            if original.is_dir():
+                shutil.copytree(original, destination)
+            else:
+                shutil.copy2(original, destination)
+            _write(workspace, records)
+        except BaseException:
+            # Only this call created this directory. A failed copy must be retryable.
+            shutil.rmtree(destination.parent)
+            raise
+    else:
+        _write(workspace, records)
     return Added(source)
 
 
@@ -270,7 +282,8 @@ def is_plain_text(path: Path) -> bool:
     if path.suffix.lower() in _NOT_TEXT:
         return False
     try:
-        path.read_bytes()[:4096].decode("utf-8")
+        with path.open(encoding="utf-8") as stream:
+            stream.read(4096)
     except UnicodeDecodeError:
         return False
     return True
@@ -332,7 +345,7 @@ def _write(workspace: Path, sources: list[dict[str, Any]]) -> None:
         if kept:
             header = "".join(kept)
     body = yaml.safe_dump({"sources": sources}, sort_keys=False, allow_unicode=True)
-    path.write_text(header + body, encoding="utf-8")
+    write_whole(path, header + body)
 
 
 def _resolve(workspace: Path, path: str) -> Path:

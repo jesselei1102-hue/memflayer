@@ -45,7 +45,7 @@ def test_start_sprint_makes_branch_tree_and_folder(tmp_path: Path) -> None:
 
     assert sprint.branch == "brain/export-feature"
     assert _git(target, "branch", "--list", sprint.branch)
-    assert sprint.sprint_tree == tmp_path / "proj.brain" / "sprint"
+    assert sprint.sprint_tree == tmp_path / "proj.brain" / "sprints" / "export-feature"
     assert _git(sprint.sprint_tree, "branch", "--show-current") == "brain/export-feature"
     assert _git(target, "branch", "--show-current") == "main"
     assert sprint.folder == ws / "work" / "export-feature" / "_sprint"

@@ -159,12 +159,23 @@ def confirm(workspace: Path, item: Pending, *, by: str = "operator") -> tuple[Me
     elif item.kind == "entity" or item.kind == "edge":
         confirm_graph_item(workspace / "memory" / "graph.yaml", kind=item.kind, id=item.id)
     elif item.kind == "skill":
-        from skills import confirm_skill
+        from memory.storage import file_lock, write_whole
+        from skills import confirm_skill, parse_skill, retire_skill
 
-        skill = confirm_skill(_skill_path(workspace, item.id))
-        # A new version replaces the confirmed one only now, not when drafted.
-        if skill.supersedes:
-            retire(workspace, "skill", skill.supersedes)
+        with file_lock(workspace / "memory" / "traces" / ".memory.lock"):
+            path = _skill_path(workspace, item.id)
+            previous = parse_skill(path).supersedes
+            if previous == item.id:
+                raise ValueError("a Skill cannot supersede itself")
+            old = _skill_path(workspace, previous) if previous else None
+            draft = path.read_bytes().decode("utf-8")
+            confirm_skill(path)
+            if old:
+                try:
+                    retire_skill(old)
+                except (OSError, ValueError):
+                    write_whole(path, draft)
+                    raise
     else:  # pragma: no cover - KINDS is closed
         raise ValueError(f"unknown kind {item.kind!r}")
     return ()

@@ -58,10 +58,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if workspace is None and getattr(parsed, "memory_dir", None) is not None:
         workspace = parsed.memory_dir.parent
     warn_if_foreign_runtime(Path(workspace or "."), "memory")
+    if _worker_may_not(parsed):
+        return 1
     if parsed.command == "export-graph":
         return _export_graph(parsed)
-    if parsed.command in ("remember", "review") and _worker_may_not(parsed):
-        return 1
     if parsed.command == "remember":
         return _remember(parsed)
     if parsed.command == "propose":
@@ -291,9 +291,10 @@ def _lint(parsed: argparse.Namespace) -> int:
 def _worker_may_not(parsed: argparse.Namespace) -> bool:
     """A brain-mode worker proposes; it never makes anything active. True when refused."""
     run = os.environ.get("MEMFLAYER_WORKER")
-    deciding = parsed.command == "remember" or getattr(parsed, "confirm", None) or getattr(
-        parsed, "reject", None)
-    if run and deciding:
+    allowed = parsed.command in {"propose", "hot-set", "lint"} or (
+        parsed.command == "review" and not (parsed.confirm or parsed.reject)
+    )
+    if run and not allowed:
         sys.stderr.write(
             f"this is brain-mode worker run {run}: a worker proposes "
             f"({command('memory propose fact')}); only the operator or the brain confirms\n")

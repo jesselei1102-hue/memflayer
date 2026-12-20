@@ -12,7 +12,6 @@ from brain import runner
 from brain.harnesses import mark
 from brain.sprint import Sprint
 from journal import store
-from memory.text import slug
 
 FAKE = """
 import json, sys, time
@@ -101,7 +100,8 @@ def test_cursor_run_writes_turn_and_end_lines(sprint: Sprint, tmp_path: Path) ->
                  time_limit_min=5, harness="cursor")
     _wait(runner.run_path(sprint, "A-coder-1"))
     journal = sprint.workspace / "memory" / "journal"
-    session = store.read_session(journal / f"{slug('brain-A-coder-1')}.jsonl")
+    (record,) = journal.glob("brain-*-a-coder-1.jsonl")
+    session = store.read_session(record)
     assert len(session.turns) == 1
     assert session.is_worker and session.harness == "cursor"
     assert session.turns[0].status == "completed"

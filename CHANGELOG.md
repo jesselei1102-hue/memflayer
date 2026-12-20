@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.1
+
+### Fixed
+
+- Brain mode binds the audit and gate to the same commit and checks the destination branch. Re-run the gate and audit for pending tasks approved before this update.
+- Coder folders stay reserved until their gate runs. Each new sprint gets its own merge worktree. Tracked hook settings work in coder folders, and token totals and Cursor sessions stay separate across sprints.
+- Workers can read Memory and propose changes. They cannot directly activate links or retire Facts.
+- Claude setup checks the Brain skill path before writing. Only recognized former AgentZero launchers are migrated.
+- Workspace upgrades check existing package ownership and stop before replacing project files. Hook updates keep custom scripts with similar names. Strict preflight reports disabled Antigravity recording.
+- Concurrent Memory proposals keep distinct Facts, Episodes and graph entities. Each batch of in-place renames has its own undo map, including partial changes after a script error.
+- Knowledge accepts UTF-8 text across sample boundaries and validates imports before copying. Skill confirmation checks the previous version before activating its replacement.
+
 ## 0.7.0
 
 ### Added

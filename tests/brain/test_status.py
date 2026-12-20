@@ -21,6 +21,13 @@ def _run_file(sprint, run: str, **fields) -> None:
     data = {"run": run, "task": task, "role": role, "harness": "claude",
             "folder": str(sprint.workspace), "pid": None, "started": time.time() - 5,
             "ended": time.time(), "exit": 0, "stop": "finished", "reset": None, "reply": ""}
+    if role == "auditor":
+        from brain import git
+
+        git.ensure_branch(sprint.target, sprint.task_branch(task), sprint.branch)
+        commit = git.run_git(sprint.target, "rev-parse", sprint.task_branch(task))
+        write_json(sprint.folder / "gate" / f"{task}.json", {"commit": commit, "passed": True})
+        write_json(sprint.folder / "audits" / f"{task}.json", {"commit": commit, "run": run})
     data.update(fields)
     write_json(runner.run_path(sprint, run), data)
 

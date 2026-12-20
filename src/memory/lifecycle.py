@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -13,6 +11,7 @@ from typing import Any
 import yaml
 
 from memory.graph import GraphActivation, activate_graph, parse_graph, repoint_fact_ids
+from memory.storage import serialized, write_whole
 from memory.text import RESEMBLES, resemblance, sentence_key, slug
 
 _FIELDS = ("id", "rule", "scope", "author", "status", "created_at", "source_run")
@@ -193,6 +192,7 @@ def propose_fact(
     )
 
 
+@serialized
 def supersede_fact_key(
     memory_dir: Path, fact_key: str, *, keep_id: str | None = None
 ) -> tuple[MemoryEntry, ...]:
@@ -211,6 +211,7 @@ def supersede_fact_key(
     return tuple(retired)
 
 
+@serialized
 def _write_fact(
     memory_dir: Path,
     *,
@@ -613,6 +614,7 @@ def record_episode(
     observed_at: str,
     source_run: str,
     author: str,
+    new: bool = False,
 ) -> Episode:
     """Write an Episode. Agent-authored episodes enter proposed; human enter active."""
     status = "active" if author == "human" else "proposed"
@@ -626,7 +628,7 @@ def record_episode(
             "status": status,
         }
     )
-    _write_episode(destination, episode)
+    _write_episode(destination, episode, new=new)
     return episode
 
 
@@ -661,6 +663,7 @@ class Noted:
     existing: bool = False
 
 
+@serialized
 def propose_episode(
     memory_dir: Path,
     *,
@@ -683,21 +686,28 @@ def propose_episode(
     base = f"episode-{clock.strftime('%Y%m%d-%H%M%S')}"
     taken = {current.id for _, current in known}
     identifier, suffix = base, 1
-    while identifier in taken or (directory / f"{identifier}.yaml").exists():
+    while True:
+        destination = directory / f"{identifier}.yaml"
+        if identifier not in taken:
+            try:
+                episode = record_episode(
+                    destination,
+                    id=identifier,
+                    rule=rule,
+                    observed_at=observed_at or clock.isoformat(timespec="seconds"),
+                    source_run=source_run,
+                    author="agent",
+                    new=True,
+                )
+                break
+            except FileExistsError:
+                pass
         suffix += 1
         identifier = f"{base}-{suffix}"
-    destination = directory / f"{identifier}.yaml"
-    episode = record_episode(
-        destination,
-        id=identifier,
-        rule=rule,
-        observed_at=observed_at or clock.isoformat(timespec="seconds"),
-        source_run=source_run,
-        author="agent",
-    )
     return Noted(episode, destination)
 
 
+@serialized
 def promote_episode(
     memory_dir: Path,
     episode_id: str,
@@ -806,13 +816,13 @@ def _episode_from_mapping(payload: dict[str, Any]) -> Episode:
     )
 
 
-def _write_episode(path: Path, episode: Episode) -> None:
+def _write_episode(path: Path, episode: Episode, *, new: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = asdict(episode)
     for name in ("promoted_to", "confirmed_by"):
         if payload.get(name) in (None, ""):
             payload.pop(name, None)
-    _write_whole(path, yaml.safe_dump(payload, sort_keys=False, allow_unicode=True))
+    write_whole(path, yaml.safe_dump(payload, sort_keys=False, allow_unicode=True), new=new)
 
 
 def _parse_optional_timestamp(value: Any, *, field: str) -> str | None:
@@ -896,19 +906,4 @@ def _write(path: Path, entry: MemoryEntry, *, new: bool = False) -> None:
     for name in _OPTIONAL_FIELDS:
         if payload.get(name) in (None, (), []):
             payload.pop(name, None)
-    _write_whole(path, yaml.safe_dump(payload, sort_keys=False, allow_unicode=True), new=new)
-
-
-def _write_whole(path: Path, text: str, *, new: bool = False) -> None:
-    """A reader sees the old file or the new one, never half of one."""
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            stream.write(text)
-        if new:
-            os.link(temporary, path)  # fails if the name is taken, unlike a rename
-        else:
-            os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    write_whole(path, yaml.safe_dump(payload, sort_keys=False, allow_unicode=True), new=new)

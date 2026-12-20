@@ -42,7 +42,10 @@ HOOK_DIRS = {
     "claude": ".claude",
     "antigravity": ".agents",
 }
-_ANTIGRAVITY_HOOK_RE = re.compile(r"""(?:^|[\s"'])(?:\.agents/|\./)?hooks/write-trace""")
+_HOOK_END = r"""\.(?:py|sh|cmd)(?=$|[\s"'])"""
+_ANTIGRAVITY_HOOK_RE = re.compile(
+    r"""(?:^|[\s"'])(?:\.agents/|\./)?hooks/write-trace""" + _HOOK_END
+)
 _OURS = "traces.hook"
 """In every hook script a memflayer ever installed, the retired wrappers included."""
 _BACKUP = "before-memflayer"
@@ -212,7 +215,8 @@ def runs_trace_hook(command: object, harness: str) -> bool:
     if harness == "antigravity":
         return _ANTIGRAVITY_HOOK_RE.search(normalized) is not None
     folder = HOOK_DIRS.get(harness, f".{harness}")
-    return f"{folder}/hooks/write-trace" in normalized
+    script = re.escape(f"{folder}/hooks/write-trace")
+    return re.search(r"""(?:^|[\s/"'])""" + script + _HOOK_END, normalized) is not None
 
 
 def read_config(path: Path) -> dict[str, Any]:
@@ -256,6 +260,15 @@ def harness_problems(root: Path, harnesses: Iterable[str]) -> list[str]:
             continue
         if problem := path_problem(root, name) or _text_problem(root / name, markers):
             problems.append(problem)
+    if "claude" in chosen:
+        skill = ".claude/skills/brain/SKILL.md"
+        if blocked := path_problem(root, skill):
+            problems.append(blocked)
+        elif (root / skill).is_file():
+            try:
+                read_exact(root / skill)
+            except UnicodeError:
+                problems.append(f"{skill}: not UTF-8")
     for harness, name in HOOK_CONFIGS.items():
         # An unchosen harness's config is only read, by preflight: it must still parse.
         problem = _config_problem(root / name, name, harness=harness)

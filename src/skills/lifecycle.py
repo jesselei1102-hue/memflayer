@@ -11,6 +11,7 @@ from typing import Any
 
 import yaml
 
+from memory.storage import write_whole
 from score import Score, no_lower
 
 _REQUIRED_FRONTMATTER = ("id", "status", "source_runs", "memory_ids")
@@ -251,4 +252,4 @@ def _write(path: Path, skill: Skill) -> None:
     if skill.confirmed_at:
         payload["confirmed_at"] = skill.confirmed_at
     frontmatter = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True).rstrip()
-    path.write_text(f"---\n{frontmatter}\n---\n\n{skill.procedure.rstrip()}\n", encoding="utf-8")
+    write_whole(path, f"---\n{frontmatter}\n---\n\n{skill.procedure.rstrip()}\n")

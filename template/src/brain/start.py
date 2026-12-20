@@ -13,7 +13,15 @@ from typing import Any
 
 from brain import folders, git, harnesses, prompts, runner
 from brain.roster import cli_path, wired
-from brain.sprint import Sprint, find_task, read_json, set_state, task_state
+from brain.sprint import (
+    Sprint,
+    exclusive,
+    find_task,
+    read_json,
+    set_state,
+    task_state,
+    write_json,
+)
 
 
 def task_head(sprint: Sprint, task_id: str) -> str:
@@ -40,11 +48,26 @@ def _hand_over(sprint: Sprint, task_id: str, keep: Path) -> None:
     for other in sorted(sprint.brain_root.glob("*-coder")):
         if other == keep or not other.is_dir():
             continue
-        if git.current_branch(other) == branch:
+        if git.belongs_to(sprint.target, other) and git.current_branch(other) == branch:
+            _check_owner(sprint, other, task_id)
             folders.commit_partial(other, task_id)
             git.run_git(other, "switch", "--quiet", "--detach")
+            (sprint.brain_root / f".{other.name}.json").unlink(missing_ok=True)
 
 
+def _check_owner(sprint: Sprint, folder: Path, task_id: str) -> None:
+    owner = read_json(sprint.brain_root / f".{folder.name}.json")
+    if not isinstance(owner, dict):
+        return
+    if not isinstance(owner.get("path"), str):
+        raise StartRefusedError(f"{folder.name} has an invalid reservation")
+    previous = runner.read_run(Path(owner["path"]))
+    same = owner.get("sprint") == str(sprint.folder) and previous.get("task") == task_id
+    if runner.alive(previous) or (not same and previous.get("stop") == "finished"):
+        raise StartRefusedError(f"{folder.name} is reserved; wait for {owner['path']} first")
+
+
+@exclusive
 def start(
     sprint: Sprint,
     task_id: str,
@@ -92,6 +115,9 @@ def start(
         folder = sprint.brain_root / f"{harness}-coder"
         if any(Path(str(r.get("folder"))) == folder for r in live):
             raise StartRefusedError(f"{folder.name} is busy with a live run; one writer per folder")
+        _check_owner(sprint, folder, task_id)
+        if folder.exists() and not git.belongs_to(sprint.target, folder):
+            raise StartRefusedError(f"{folder} is not a worktree of {sprint.target}")
         folder = folders.prepare_folder(sprint, harness, "coder")
         _hand_over(sprint, task_id, folder)
         try:
@@ -114,7 +140,9 @@ def start(
             raise StartRefusedError(
                 f"task {task_id} has no gate pass yet: run `./mem brain gate {task_id}`"
             )
-        if result.get("commit") != task_head(sprint, task_id):
+        if coders and result.get("run") != coders[-1]["run"]:
+            raise StartRefusedError(f"task {task_id} needs a gate for its latest coder")
+        if not result.get("commit") or result["commit"] != task_head(sprint, task_id):
             raise StartRefusedError(f"task {task_id} changed after its gate passed; run "
                                f"`./mem brain gate {task_id}` again before the audit")
         if any(r.get("task") == task_id and r.get("role") == "auditor" for r in live):
@@ -125,6 +153,14 @@ def start(
 
     marked = harnesses.mark(text, topic=sprint.topic, run_id=run)
     argv = command(harness, role, marked, folder=cwd, main=sprint.workspace, target=sprint.target)
+    receipt = sprint.folder / "audits" / f"{task_id}.json"
+    if role == "auditor":
+        # Capture what this auditor actually saw, before spawning it.
+        write_json(receipt, {"run": run, "commit": result["commit"], "passed": False})
+    else:
+        receipt.unlink(missing_ok=True)
+        write_json(sprint.brain_root / f".{cwd.name}.json",
+                   {"sprint": str(sprint.folder), "path": str(runner.run_path(sprint, run))})
     set_state(sprint, task_id, new_state, force=force)
     runner.spawn(sprint, run, argv, cwd, time_limit_min=time_limit_min, harness=harness)
     return run

@@ -9,6 +9,7 @@ is whole. A stop or a time limit ends the harness's whole process group.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import shutil
 import signal
@@ -164,11 +165,14 @@ def _journal(data: dict[str, Any], record: dict[str, Any]) -> None:
     from journal.store import JOURNAL, _append
     from memory.text import slug
 
-    session = f"brain-{data['run']}"
+    # The readable slug may be truncated. Put the unique part before it.
+    identity = f"{data['topic']}\0{data['run']}"
+    key = hashlib.sha256(identity.encode()).hexdigest()[:16]
+    session = f"brain-{key}-{data['run']}"
     folder = Path(str(data["main"])) / JOURNAL
     folder.mkdir(parents=True, exist_ok=True)
     _append(folder / f"{slug(session)}.jsonl",
-            {"at": time.time(), "turn": data["run"], "session": session, **record})
+            {"at": time.time(), "turn": session, "session": session, **record})
 
 
 def _kill_group(child: subprocess.Popen[bytes]) -> None:
@@ -196,7 +200,7 @@ def _resolve(argv: list[str]) -> list[str]:
 def _worker_env(data: dict[str, Any]) -> dict[str, str]:
     """The harness's environment: marked as a worker, without the brain's session id or path.
 
-    `MEMFLAYER_WORKER` makes `./mem memory review --confirm` and `remember` refuse. The
+    `MEMFLAYER_WORKER` limits Memory commands to reads and proposals. The
     brain's own session ids would make a worker's `./mem` calls look like the brain's.
     """
     from journal.relay import CALLER_ENV
@@ -254,10 +258,10 @@ def run(path: Path) -> int:
         ended=time.time(), exit=code, stop=stop or ended.kind, reset=ended.reset,
         reply=harnesses.reply_text(harness, stdout) or None,
     )
-    write_json(path, data)
     if harness == "cursor":
         status = "completed" if data["stop"] == "finished" else "error"
         _journal(data, {"type": "end", "status": status, "reply": data["reply"] or ""})
+    write_json(path, data)
     return 0
 
 

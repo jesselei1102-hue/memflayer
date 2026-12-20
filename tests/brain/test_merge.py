@@ -33,6 +33,9 @@ def _task_commit(sprint, task: str, text: str) -> None:
     _git(repo, "worktree", "add", "-q", str(tree), branch)
     (tree / "a.py").write_text(text, encoding="utf-8")
     _git(tree, "commit", "-qam", f"task {task}")
+    write_json(sprint.folder / "audits" / f"{task}.json",
+               {"passed": True, "commit": _git(tree, "rev-parse", "HEAD"),
+                "run": f"{task}-auditor-1"})
     write_json(sprint.folder / "gate" / f"{task}.json",
                {"passed": True, "commit": _git(tree, "rev-parse", "HEAD")})  # what the gate tested
 

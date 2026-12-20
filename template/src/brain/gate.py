@@ -19,9 +19,12 @@ from brain.sprint import (
     Sprint,
     SprintError,
     add_failure,
+    exclusive,
     find_task,
     load_tasks,
+    read_json,
     set_state,
+    task_state,
     write_json,
 )
 
@@ -82,15 +85,40 @@ def _tail(text: str) -> str:
     return "\n".join(text.splitlines()[-TAIL_LINES:])
 
 
-def gate(sprint: Sprint, task_id: str, *, folder: Path | None = None) -> GateResult:
+@exclusive
+def gate(
+    sprint: Sprint, task_id: str, *, folder: Path | None = None, run_id: str | None = None
+) -> GateResult:
     folder = folder or coder_folder(sprint, task_id)
     data = load_tasks(sprint)
     task = find_task(sprint, task_id)
     setup = str(task.get("setup") or data.get("setup") or "").strip()
     test = str(task.get("test") or data.get("test") or "").strip()
 
+    coders = [r for r in runner.runs(sprint)
+              if r.get("task") == task_id and r.get("role") == "coder"]
+    latest = coders[-1] if coders else {}
+    if (run_id and run_id != latest.get("run")) or (latest and runner.alive(latest)):
+        raise SprintError(f"task {task_id} has a newer or unfinished coder run")
+    owner_path = sprint.brain_root / f".{folder.name}.json"
+    owner = read_json(owner_path)
+    if owner is not None and (
+        not isinstance(owner, dict)
+        or owner.get("path") != str(runner.run_path(sprint, str(latest.get("run"))))
+    ):
+        raise SprintError(f"{folder} is reserved for a different run")
+    if (folder.parent != sprint.brain_root or not git.belongs_to(sprint.target, folder)
+            or git.current_branch(folder) != sprint.task_branch(task_id)):
+        raise SprintError(f"{folder} is not on {sprint.task_branch(task_id)} in {sprint.target}")
+
+    # A new gate invalidates every outstanding audit, including replies still in flight.
+    (sprint.folder / "audits" / f"{task_id}.json").unlink(missing_ok=True)
+    if task_state(sprint, task_id)["state"] in ("passed", "auditing"):
+        set_state(sprint, task_id, "coding")
+    (sprint.folder / "gate" / f"{task_id}.json").unlink(missing_ok=True)
     folders.commit_partial(folder, task_id)
-    diff = git.run_git(folder, "diff", f"{sprint.branch}...HEAD", check=False)
+    commit = git.run_git(folder, "rev-parse", "HEAD")
+    diff = git.run_git(folder, "diff", f"{sprint.branch}...{commit}")
     (sprint.folder / "diffs").mkdir(parents=True, exist_ok=True)
     (sprint.folder / "diffs" / f"{task_id}.diff").write_text(diff + "\n", encoding="utf-8")
 
@@ -112,9 +140,13 @@ def gate(sprint: Sprint, task_id: str, *, folder: Path | None = None) -> GateRes
             code, output = _sh(test, folder)
             result = GateResult(code == 0, "test", _tail(f"$ {test}\n{output}\nexit {code}"))
 
+    if (git.current_branch(folder) != sprint.task_branch(task_id)
+            or git.run_git(folder, "rev-parse", "HEAD") != commit):
+        raise SprintError(f"task {task_id} changed during its gate; rerun the gate")
     write_json(sprint.folder / "gate" / f"{task_id}.json",
                {**asdict(result), "task": task_id, "folder": str(folder), "at": time.time(),
-                "commit": git.run_git(folder, "rev-parse", "HEAD")})
+                "commit": commit, "run": latest.get("run")})
+    owner_path.unlink(missing_ok=True)
     if not result.passed:
         set_state(sprint, task_id, "gate-failed")
         add_failure(sprint, task_id)
