@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -167,3 +168,60 @@ def test_the_launcher_is_plain_sh(tmp_path: Path) -> None:
     launcher = str(ROOT / "template" / "mem")
     done = subprocess.run([dash, "-n", launcher], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def _wrapper(folder: Path) -> Path:
+    """A python3 in `folder` that runs this test's Python, which has PyYAML."""
+    folder.mkdir(parents=True)
+    python = folder / "python3"
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    return python
+
+
+def test_it_remembers_the_python_it_found(tmp_path: Path) -> None:
+    ws = _ws(tmp_path)
+    python = _wrapper(tmp_path / "py" / "bin")
+
+    done = subprocess.run(
+        [str(ws / "mem"), "skills", "list"],
+        env={"PATH": f"{python.parent}:{os.environ['PATH']}"}, capture_output=True, text=True,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert (ws / "memory" / "traces" / "mem.python").read_text().strip() == str(python)
+
+
+def test_it_does_not_remember_a_python_from_uvs_temporary_cache(tmp_path: Path) -> None:
+    """`uv run --with` and `uvx` put a Python from uv's cache first on PATH.
+
+    `uv cache prune` removes that Python, so the launcher must not remember it.
+    """
+    ws = _ws(tmp_path)
+    python = _wrapper(tmp_path / ".cache" / "uv" / "archive-v0" / "W_NZ3KS5" / "bin")
+
+    done = subprocess.run(
+        [str(ws / "mem"), "--which"],
+        env={"PATH": f"{python.parent}:{os.environ['PATH']}"}, capture_output=True, text=True,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert f"python:    {python}" in done.stdout  # still used for this run
+    assert not (ws / "memory" / "traces" / "mem.python").exists()
+
+
+def test_it_ignores_a_uv_python_an_older_launcher_remembered(tmp_path: Path) -> None:
+    ws = _ws(tmp_path)
+    stale = _wrapper(tmp_path / ".cache" / "uv" / "archive-v0" / "W_NZ3KS5" / "bin")
+    python = _wrapper(tmp_path / "py" / "bin")
+    cache = ws / "memory" / "traces" / "mem.python"
+    cache.write_text(f"{stale}\n", encoding="utf-8")
+
+    done = subprocess.run(
+        [str(ws / "mem"), "--which"],
+        env={"PATH": f"{python.parent}:{os.environ['PATH']}"}, capture_output=True, text=True,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert f"python:    {python}" in done.stdout
+    assert cache.read_text().strip() == str(python)
