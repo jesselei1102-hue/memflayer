@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `./mem` no longer remembers a Python from uv's temporary cache (`uv run --with`, `uvx`), which `uv cache prune` removes. It still uses that Python for the run. A workspace that remembered one picks a lasting Python on its next command.
+
 ## 0.7.1
 
 ### Fixed

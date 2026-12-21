@@ -32,13 +32,19 @@ has_yaml() {
     "$1" -c 'import sys, yaml; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1
 }
 
+# A Python in uv's cache (uv run --with, uvx) is temporary: uv cache prune removes it.
+temporary() {
+    case "$1" in */archive-v[0-9]*/*) return 0 ;; esac
+    return 1
+}
+
 pick() {
     if [ -n "$MEMFLAYER_PYTHON" ] && has_yaml "$MEMFLAYER_PYTHON"; then
         echo "$MEMFLAYER_PYTHON"; return 0
     fi
     if [ -r "$cache" ]; then
         cached=$(cat "$cache")
-        if [ -n "$cached" ] && has_yaml "$cached"; then
+        if [ -n "$cached" ] && ! temporary "$cached" && has_yaml "$cached"; then
             echo "$cached"; return 0
         fi
     fi
@@ -47,7 +53,8 @@ pick() {
     do
         found=$(command -v "$candidate" 2>/dev/null) || continue
         if has_yaml "$found"; then
-            (mkdir -p "$(dirname "$cache")" && echo "$found" > "$cache") 2>/dev/null
+            # Use a temporary one for this run, but never remember it.
+            temporary "$found" || (mkdir -p "$(dirname "$cache")" && echo "$found" > "$cache") 2>/dev/null
             echo "$found"; return 0
         fi
     done
