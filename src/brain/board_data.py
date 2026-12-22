@@ -162,6 +162,8 @@ class TaskView:
     audit_commit: str | None
     audit_lines: tuple[str, ...]
     prior_audit_lines: tuple[str, ...]
+    coder_model: str | None = None
+    auditor_model: str | None = None
 
     @property
     def group(self) -> int:
@@ -279,19 +281,25 @@ class UsageCache:
         return found.group(1), parsed
 
 
-def _safe_tasks_yaml(sprint: Sprint) -> tuple[list[dict[str, Any]], str | None]:
+def _safe_tasks_yaml(sprint: Sprint) -> tuple[list[dict[str, Any]], dict[str, str], str | None]:
     path = sprint.folder / "tasks.yaml"
     if not path.is_file():
-        return [], "Missing tasks.yaml"
+        return [], {}, "Missing tasks.yaml"
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as err:
-        return [], f"Cannot parse tasks.yaml: {err}"
+        return [], {}, f"Cannot parse tasks.yaml: {err}"
     if not isinstance(data, dict):
-        return [], "Invalid tasks.yaml format"
+        return [], {}, "Invalid tasks.yaml format"
+    raw_models = data.get("models")
+    sprint_models: dict[str, str] = {}
+    if isinstance(raw_models, dict):
+        for k, v in raw_models.items():
+            if isinstance(k, str) and isinstance(v, str) and v.strip():
+                sprint_models[k.lower()] = v.strip()
     raw_tasks = data.get("tasks") or []
     if not isinstance(raw_tasks, list):
-        return [], "tasks.yaml: tasks must be a list"
+        return [], sprint_models, "tasks.yaml: tasks must be a list"
 
     valid: list[dict[str, Any]] = []
     skipped: list[str] = []
@@ -308,7 +316,7 @@ def _safe_tasks_yaml(sprint: Sprint) -> tuple[list[dict[str, Any]], str | None]:
         seen.add(tid)
         valid.append({**item, "id": tid})
     warning = f"Skipped invalid or duplicate task id: {', '.join(skipped[:3])}" if skipped else None
-    return valid, warning
+    return valid, sprint_models, warning
 
 
 def _safe_text(path: Path) -> str | None:
@@ -345,7 +353,9 @@ def _last_error_line(tail: str | None) -> str:
 def _format_run_line(run: dict[str, Any]) -> str:
     rid = str(run.get("run") or "?")
     harness = display_harness(str(run.get("harness") or ""))
-    return f"{rid} ({harness}) · {_safe_describe_stop(run)}"
+    model = str(run.get("model") or "").strip()
+    who = f"{harness}/{model}" if model else harness
+    return f"{rid} ({who}) · {_safe_describe_stop(run)}"
 
 
 def _safe_runs(sprint: Sprint) -> list[dict[str, Any]]:
@@ -368,12 +378,32 @@ def _safe_wait_seen(sprint: Sprint) -> set[str]:
     return {str(item) for item in raw if isinstance(item, str)}
 
 
+def _task_role_model(
+    last_run: dict[str, Any] | None,
+    raw_task: dict[str, Any],
+    role: str,
+    harness: str,
+    planned_harness: str,
+    sprint_models: dict[str, str],
+) -> str | None:
+    if last_run is not None:
+        recorded = last_run.get("model")
+        if isinstance(recorded, str) and recorded.strip():
+            return recorded.strip()
+    if harness == planned_harness:
+        raw = raw_task.get(f"{role}_model")
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    return sprint_models.get(harness)
+
+
 def _derive_task(
     sprint: Sprint,
     raw_task: dict[str, Any],
     state_map: dict[str, Any],
     all_runs: list[dict[str, Any]],
     wait_seen: set[str],
+    sprint_models: dict[str, str],
 ) -> TaskView:
     tid = str(raw_task["id"])
     goal = str(raw_task.get("goal") or "").strip() or "(no goal)"
@@ -647,6 +677,12 @@ def _derive_task(
         audit_commit=audit_commit,
         audit_lines=audit_lines,
         prior_audit_lines=prior_audit_lines,
+        coder_model=_task_role_model(
+            last_coder, raw_task, "coder", coder_harness, planned_coder_key, sprint_models
+        ),
+        auditor_model=_task_role_model(
+            last_auditor, raw_task, "auditor", auditor_harness, planned_auditor_key, sprint_models
+        ),
     )
 
 
@@ -722,13 +758,16 @@ def _summarize_tokens(
 
 def load_board(sprint: Sprint, *, cache: UsageCache | None = None) -> BoardSnapshot:
     """Build a complete read-only board snapshot for `sprint`."""
-    raw_tasks, warning = _safe_tasks_yaml(sprint)
+    raw_tasks, sprint_models, warning = _safe_tasks_yaml(sprint)
     state_map = read_state(sprint)
     all_runs = _safe_runs(sprint)
     wait_seen = _safe_wait_seen(sprint)
     usage = (cache or UsageCache()).usage_for(sprint)
 
-    tasks = tuple(_derive_task(sprint, item, state_map, all_runs, wait_seen) for item in raw_tasks)
+    tasks = tuple(
+        _derive_task(sprint, item, state_map, all_runs, wait_seen, sprint_models)
+        for item in raw_tasks
+    )
     desks = _build_desks(tasks, all_runs, usage)
     hard_ids = tuple(t.id for t in tasks if t.raw_state == "hard")
     merged_count = sum(1 for t in tasks if t.raw_state == "merged")

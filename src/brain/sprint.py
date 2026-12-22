@@ -100,7 +100,7 @@ def exclusive(
 
 def _skeleton(topic: str, target: Path) -> str:
     return yaml.safe_dump(
-        {"topic": topic, "target": str(target), "setup": "", "test": "", "tasks": []},
+        {"topic": topic, "target": str(target), "setup": "", "test": "", "models": {}, "tasks": []},
         sort_keys=False, allow_unicode=True,
     )
 
@@ -108,7 +108,8 @@ def _skeleton(topic: str, target: Path) -> str:
 _PLAN = """# {topic}
 
 Write the plan here before any coding: the tasks, their acceptance checks, who codes,
-who audits, and the backups. No worker starts before the operator says yes.
+who audits, the backups, and which model each harness uses. No worker starts before
+the operator says yes.
 """
 
 
@@ -160,12 +161,39 @@ def current_sprint(workspace: Path, topic: str | None = None) -> Sprint:
     return load_sprint(workspace, str(data.get("topic") or found[-1].parent.parent.name))
 
 
+def _check_model(value: Any, where: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise SprintError(f"{where} must be a model name string")
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if cleaned.startswith("-"):
+        raise SprintError(f"{where} must not start with '-'")
+    return cleaned
+
+
 def load_tasks(sprint: Sprint) -> dict[str, Any]:
     """tasks.yaml, checked. Every error names the task and the field."""
     data = yaml.safe_load((sprint.folder / "tasks.yaml").read_text(encoding="utf-8")) or {}
     for field in ("setup", "test"):
         if not isinstance(data.get(field) or "", str):
             raise SprintError(f"tasks.yaml: {field} must be a command line")
+    raw_models = data.get("models")
+    models: dict[str, str] = {}
+    if raw_models is not None:
+        if not isinstance(raw_models, dict):
+            raise SprintError("tasks.yaml: models must be a mapping of harness to model name")
+        for key, val in raw_models.items():
+            if key not in HARNESSES:
+                raise SprintError(
+                    f"tasks.yaml: models: unknown harness {key} (use {', '.join(HARNESSES)})"
+                )
+            cleaned = _check_model(val, f"tasks.yaml: models.{key}")
+            if cleaned is not None:
+                models[str(key)] = cleaned
+    data["models"] = models
     tasks = data.get("tasks") or []
     if not isinstance(tasks, list):
         raise SprintError("tasks.yaml: tasks must be a list")
@@ -188,12 +216,36 @@ def load_tasks(sprint: Sprint) -> dict[str, Any]:
         for role in ("coder", "auditor"):
             if task.get(role) not in HARNESSES:
                 raise SprintError(f"{where}: {role} must be one of {', '.join(HARNESSES)}")
+            _check_model(task.get(f"{role}_model"), f"{where}: {role}_model")
         if task.get("backup") not in (None, *HARNESSES):
             raise SprintError(f"{where}: backup must be one of {', '.join(HARNESSES)}")
         if task["auditor"] == task["coder"]:
             raise SprintError(f"{where}: auditor must be another harness than the coder")
     data["tasks"] = tasks
     return data
+
+
+def resolve_model(
+    tasks_data: dict[str, Any],
+    task: dict[str, Any],
+    role: str,
+    harness: str,
+    override: str | None = None,
+) -> str | None:
+    """Choose worker model: --model > task role_model (same harness) > sprint models[harness]."""
+    if override is not None:
+        cleaned = override.strip()
+        return cleaned or None
+    if task.get(role) == harness:
+        raw = task.get(f"{role}_model")
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    sprint_models = tasks_data.get("models")
+    if isinstance(sprint_models, dict):
+        raw = sprint_models.get(harness)
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    return None
 
 
 def find_task(sprint: Sprint, task_id: str) -> dict[str, Any]:

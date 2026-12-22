@@ -15,9 +15,11 @@ from brain import folders, git, harnesses, prompts, runner
 from brain.roster import cli_path, wired
 from brain.sprint import (
     Sprint,
+    SprintError,
     exclusive,
-    find_task,
+    load_tasks,
     read_json,
+    resolve_model,
     set_state,
     task_state,
     write_json,
@@ -74,6 +76,7 @@ def start(
     role: str,
     *,
     harness: str | None = None,
+    model: str | None = None,
     force: bool = False,
     note: str | None = None,
     time_limit_min: float = runner.DEFAULT_LIMIT_MIN,
@@ -85,8 +88,17 @@ def start(
     installed = installed or _installed
     if role not in ("coder", "auditor"):
         raise StartRefusedError(f"role must be coder or auditor, not {role}")
-    task = find_task(sprint, task_id)
+    tasks_data = load_tasks(sprint)
+    task = next((dict(t) for t in tasks_data["tasks"] if str(t["id"]) == task_id), None)
+    if task is None:
+        raise SprintError(f"tasks.yaml has no task {task_id}")
     harness = harness or str(task[role])
+    if model is not None:
+        cleaned_model = model.strip()
+        if not cleaned_model or cleaned_model.startswith("-"):
+            raise StartRefusedError(f"invalid model {model!r}")
+        model = cleaned_model
+    chosen_model = resolve_model(tasks_data, task, role, harness, override=model)
     state = task_state(sprint, task_id)
     if state.get("state") == "hard" and not force:
         raise StartRefusedError(
@@ -152,7 +164,10 @@ def start(
         new_state = "auditing"
 
     marked = harnesses.mark(text, topic=sprint.topic, run_id=run)
-    argv = command(harness, role, marked, folder=cwd, main=sprint.workspace, target=sprint.target)
+    argv = command(
+        harness, role, marked, folder=cwd, main=sprint.workspace, target=sprint.target,
+        model=chosen_model,
+    )
     receipt = sprint.folder / "audits" / f"{task_id}.json"
     if role == "auditor":
         # Capture what this auditor actually saw, before spawning it.
@@ -162,5 +177,8 @@ def start(
         write_json(sprint.brain_root / f".{cwd.name}.json",
                    {"sprint": str(sprint.folder), "path": str(runner.run_path(sprint, run))})
     set_state(sprint, task_id, new_state, force=force)
-    runner.spawn(sprint, run, argv, cwd, time_limit_min=time_limit_min, harness=harness)
+    runner.spawn(
+        sprint, run, argv, cwd, time_limit_min=time_limit_min,
+        harness=harness, model=chosen_model,
+    )
     return run

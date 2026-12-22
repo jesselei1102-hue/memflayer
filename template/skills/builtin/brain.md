@@ -22,15 +22,16 @@ Use when the operator asks for brain mode (`/brain`, "start brain mode", "run th
   - `acceptance`: the checks the auditor will hold the change to, written now, before any coding.
   - `coder` and `auditor`: two different harnesses. Prefer harnesses other than your own for workers, so your own usage stays for planning and hard cases.
   - `backup`: the harness that takes over when the coder runs out of usage.
+  - `models` (top-level mapping in `tasks.yaml`, e.g. `codex: gpt-5.3-codex`, `cursor: auto`, `antigravity: gemini-4-neon-high`, `claude: sonnet`): the model each harness runs; omit a harness (or leave it empty) to use its CLI default. A task may override with `coder_model` or `auditor_model`.
   - Set `setup` (for example `uv sync`) and `test` (for example `uv run pytest -q`) for the sprint; a task may override `test`.
-- Resource planning: say which harness does what, the backups, and roughly how many runs. `./mem brain roster` shows the harnesses again at any time. Whether there is enough usage is the operator's call; ask.
+- Resource planning: say which harness does what, the backups, and roughly how many runs. `./mem brain roster` shows the harnesses again at any time. Confirm with the operator which model each harness should use (or whether to keep the harness default) and record the choice in `tasks.yaml` (`agy models` and `cursor-agent models` list available ids if needed). Whether there is enough usage is the operator's call; ask.
 - Show the plan and get the operator's yes. Then leave plan mode.
 - If a start warns that Codex needs trust or hooks, tell the operator to run `codex` once in the worker folder it names, trust it, and approve the hooks with `/hooks`. Codex keeps both for the target repo, so this is once per target repo.
 - `start-sprint` hides the worker folders' wiring files (AGENTS.md, CLAUDE.md, `.claude/`, `.codex/`, …) in the target repo's `.git/info/exclude`, under a marked comment; tell the operator, since the same paths are then hidden in their own checkout too.
 
 ## 2. Run the loop
 
-- `./mem brain start <task> --role coder` starts a coder in its own folder, in the background.
+- `./mem brain start <task> --role coder` starts a coder in its own folder, in the background (pass `--model <id>` to override the model for that run).
 - `./mem brain wait` returns when a run ends. It runs the gate (setup and tests, no model tokens) after a coder finishes, and reads the verdict after an auditor finishes. It says the next step. Give your shell tool a time limit longer than `--timeout` (default 240 s) plus the gate's setup and tests; if the tool still cuts it off, run `./mem brain gate <task>` yourself.
 - After a gate pass: `./mem brain start <task> --role auditor`.
 - After a gate or audit failure: read `./mem brain result <task>`, then send the task back with what to fix: `./mem brain start <task> --role coder --note "<what to fix>"`. The coder's prompt also names the gate result and the audit.

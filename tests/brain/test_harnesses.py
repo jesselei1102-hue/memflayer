@@ -38,8 +38,32 @@ def test_coder_profile_carries_the_prompt_once(harness: str, tmp_path: Path) -> 
 
 def test_claude_prompt_comes_before_list_flags(tmp_path: Path) -> None:
     # --allowedTools takes several values and would swallow a prompt placed after it.
-    argv = h.command("claude", "coder", "P", folder=tmp_path, main=tmp_path, target=tmp_path)
+    argv = h.command(
+        "claude", "coder", "P", folder=tmp_path, main=tmp_path, target=tmp_path, model="opus"
+    )
     assert argv.index("P") < argv.index("--allowedTools")
+    assert argv.index("--model") < argv.index("--allowedTools")
+
+
+@pytest.mark.parametrize("harness", h.HARNESSES)
+@pytest.mark.parametrize("role", ("coder", "auditor"))
+def test_command_passes_model_flag_when_set(harness: str, role: str, tmp_path: Path) -> None:
+    plain = h.command(harness, role, "P", folder=tmp_path, main=tmp_path, target=tmp_path)
+    assert "--model" not in plain
+
+    with_model = h.command(
+        harness, role, "P", folder=tmp_path, main=tmp_path, target=tmp_path, model="my-model"
+    )
+    idx = with_model.index("--model")
+    assert with_model[idx + 1] == "my-model"
+    assert with_model.count("P") == 1
+
+
+def test_command_rejects_flag_like_model(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="invalid model"):
+        h.command(
+            "codex", "coder", "P", folder=tmp_path, main=tmp_path, target=tmp_path, model="--bad"
+        )
 
 
 def test_classify_agy_out_of_usage() -> None:

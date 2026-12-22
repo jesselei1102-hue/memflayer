@@ -115,3 +115,56 @@ def test_cli_start_prints_the_run(sprint, capsys, monkeypatch) -> None:
     assert main(["start", "A", "--role", "auditor", "--harness", "cursor"],
                 workspace=sprint.workspace) == 1
     assert "gate" in capsys.readouterr().err
+
+
+def test_start_passes_and_records_selected_model(sprint, monkeypatch) -> None:
+    import yaml
+
+    from brain.__main__ import main
+    from brain.board_data import load_board
+    from brain.status import status
+
+    path = sprint.folder / "tasks.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["models"] = {"claude": "sonnet", "cursor": "composer-2.5"}
+    data["tasks"][0]["coder_model"] = "opus"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+
+    seen_models: list[str | None] = []
+
+    def fake_cmd(harness, role, prompt, *, model=None, **_kw):
+        seen_models.append(model)
+        return [sys.executable, str(sprint.workspace.parent / "fake.py"), "0", prompt]
+
+    # Task coder_model takes precedence over sprint models[claude]
+    run1 = st.start(sprint, "A", "coder", command=fake_cmd, installed=lambda h: True)
+    rec1 = _finish(sprint, run1)
+    assert seen_models[-1] == "opus"
+    assert rec1["model"] == "opus"
+    assert "claude/opus" in status(sprint)
+    board_snap = load_board(sprint)
+    assert board_snap.tasks[0].coder_model == "opus"
+    assert any("Claude/opus" in line for line in board_snap.tasks[0].runs)
+
+    # Switching to backup harness uses cursor's sprint model, NOT claude's coder_model
+    run2 = st.start(
+        sprint, "A", "coder", harness="cursor", command=fake_cmd, installed=lambda h: True
+    )
+    rec2 = _finish(sprint, run2)
+    assert seen_models[-1] == "composer-2.5"
+    assert rec2["model"] == "composer-2.5"
+
+    # CLI --model overrides both task and sprint models
+    monkeypatch.setattr(st.harnesses, "command", fake_cmd)
+    monkeypatch.setattr(st, "_installed", lambda h: True)
+    assert main(
+        ["start", "A", "--role", "coder", "--harness", "cursor", "--model", "auto"],
+        workspace=sprint.workspace,
+    ) == 0
+    rec3 = _finish(sprint, "A-coder-3")
+    assert seen_models[-1] == "auto"
+    assert rec3["model"] == "auto"
+
+    # Invalid flag-like --model is refused
+    with pytest.raises(st.StartRefusedError, match="invalid model"):
+        st.start(sprint, "A", "coder", model="--bad", command=fake_cmd, installed=lambda h: True)

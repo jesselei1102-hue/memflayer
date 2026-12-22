@@ -62,6 +62,12 @@ def verdict(reply: str) -> str | None:
     return found.group(1) if found else None
 
 
+def _worker_label(run: dict[str, Any]) -> str:
+    harness = str(run.get("harness") or "")
+    model = str(run.get("model") or "").strip()
+    return f"{harness}/{model}" if model else harness
+
+
 @exclusive
 def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
     seen = set(read_json(_seen_path(sprint)) or [])
@@ -70,7 +76,7 @@ def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
     # Claim inside the same target lock as the action, including concurrent wait commands.
     write_json(_seen_path(sprint), sorted(seen | {run["run"]}))
     task_id, role = str(run.get("task")), str(run.get("role"))
-    lines = [f"{run['run']} ({run.get('harness')}): {describe_stop(run)}"]
+    lines = [f"{run['run']} ({_worker_label(run)}): {describe_stop(run)}"]
     try:
         task = find_task(sprint, task_id)
     except SprintError:
@@ -178,7 +184,7 @@ def status(sprint: Sprint) -> str:
         line = f"{tid:<10} {state.get('state'):<13} failures {state.get('failures', 0)}"
         if mine:
             last = mine[-1]
-            line += f"  last: {last['run']} ({last.get('harness')}) {describe_stop(last)}"
+            line += f"  last: {last['run']} ({_worker_label(last)}) {describe_stop(last)}"
             if last.get("stop") == "out-of-usage" and task.get("backup"):
                 line += f"; backup: {task['backup']}"
         out.append(line)
@@ -207,7 +213,7 @@ def result(sprint: Sprint, task_id: str) -> str:
     ]
     if coders:
         last = coders[-1]
-        out += [f"## coder {last['run']} ({last.get('harness')}): {describe_stop(last)}",
+        out += [f"## coder {last['run']} ({_worker_label(last)}): {describe_stop(last)}",
                 str(last.get("reply") or "(no reply)")]
     checked = read_json(sprint.folder / "gate" / f"{task_id}.json")
     if isinstance(checked, dict):

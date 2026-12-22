@@ -1,6 +1,7 @@
 """Harness profiles: how each CLI runs a worker headless, and how its run ended.
 
-Flags checked with `--help` on macOS, 2026-12-19 (claude, codex exec, cursor-agent, agy 1.6.0).
+Flags checked with `--help` on macOS, 2026-12-22 (claude, codex exec, cursor-agent, agy).
+All four accept `--model <model>` when a sprint or run specifies a model.
 
 Coder profiles may edit the worker folder and run commands; none may push:
 - claude: `--permission-mode acceptEdits`, Bash allowed, `Bash(git push:*)` denied. The prompt
@@ -35,34 +36,55 @@ def mark(prompt: str, *, topic: str, run_id: str) -> str:
 
 
 def command(
-    harness: str, role: str, prompt: str, *, folder: Path, main: Path, target: Path
+    harness: str,
+    role: str,
+    prompt: str,
+    *,
+    folder: Path,
+    main: Path,
+    target: Path,
+    model: str | None = None,
 ) -> list[str]:
     """The argv that runs one worker turn of `harness` in `role` (coder or auditor)."""
     if role not in ("coder", "auditor"):
         raise ValueError(f"role must be coder or auditor, not {role}")
+    chosen = model.strip() if isinstance(model, str) else ""
+    if chosen.startswith("-"):
+        raise ValueError(f"invalid model {chosen!r}")
+    model_args = ["--model", chosen] if chosen else []
     coder = role == "coder"
     if harness == "claude":
         if coder:
             return ["claude", "-p", prompt, "--permission-mode", "acceptEdits",
-                    "--output-format", "json", "--allowedTools", "Bash",
+                    "--output-format", "json", *model_args, "--allowedTools", "Bash",
                     "--disallowedTools", "Bash(git push:*)"]
-        return ["claude", "-p", prompt, "--permission-mode", "plan", "--output-format", "json"]
+        return [
+            "claude", "-p", prompt, "--permission-mode", "plan",
+            "--output-format", "json", *model_args,
+        ]
     if harness == "codex":
         if coder:
-            return ["codex", "exec", "-s", "workspace-write",
+            return ["codex", "exec", *model_args, "-s", "workspace-write",
                     "--add-dir", str(main / "memory"), "--add-dir", str(main / "work"),
                     "--add-dir", str(target / ".git"), prompt]
-        return ["codex", "exec", "-s", "read-only", "--skip-git-repo-check", prompt]
+        return ["codex", "exec", *model_args, "-s", "read-only", "--skip-git-repo-check", prompt]
     if harness == "cursor":
         if coder:
-            return ["cursor-agent", "-p", "--trust", "--force", "--output-format", "json", prompt]
-        return ["cursor-agent", "-p", "--trust", "--mode", "ask", "--output-format", "json", prompt]
+            return [
+                "cursor-agent", "-p", "--trust", "--force", "--output-format", "json",
+                *model_args, prompt,
+            ]
+        return [
+            "cursor-agent", "-p", "--trust", "--mode", "ask", "--output-format", "json",
+            *model_args, prompt,
+        ]
     if harness == "antigravity":
         if coder:
             return [
-                "agy", "-p", prompt, "--dangerously-skip-permissions", "--output-format", "json"
+                "agy", "-p", prompt, "--dangerously-skip-permissions",
+                "--output-format", "json", *model_args,
             ]
-        return ["agy", "-p", prompt, "--mode", "plan", "--output-format", "json"]
+        return ["agy", "-p", prompt, "--mode", "plan", "--output-format", "json", *model_args]
     raise ValueError(f"unknown harness {harness}")
 
 

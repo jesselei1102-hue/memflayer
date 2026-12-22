@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
     go.add_argument("task")
     go.add_argument("--role", choices=("coder", "auditor"), required=True)
     go.add_argument("--harness", choices=HARNESSES, help="default: the task's coder or auditor")
+    go.add_argument("--model", help="model id for this run (default: task/sprint models or CLI)")
     go.add_argument("--force", action="store_true", help="send a hard case to a worker again")
     go.add_argument("--note", help="what the coder must fix this round (gate, audit, conflict)")
     go.add_argument("--time-limit", type=float, default=DEFAULT_LIMIT_MIN, help="minutes")
@@ -71,7 +72,8 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
                 f"sprint folder: {sprint.folder}\n"
                 f"sprint branch: {sprint.branch} (worktree {sprint.sprint_tree})\n"
                 f"roster:\n{format_roster(roster(here))}"
-                f"next: write plan.md and tasks.yaml there, then ask the operator for a yes\n"
+                f"next: write plan.md and tasks.yaml there (confirm models with the operator), "
+                f"then ask for a yes\n"
             )
             return 0
         if args.command == "gate":
@@ -82,8 +84,8 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
             return 0 if checked.passed else 1
         if args.command == "start":
             sprint = current_sprint(here, args.sprint)
-            run = start(sprint, args.task, args.role, harness=args.harness, force=args.force,
-                        note=args.note, time_limit_min=args.time_limit)
+            run = start(sprint, args.task, args.role, harness=args.harness, model=args.model,
+                        force=args.force, note=args.note, time_limit_min=args.time_limit)
             sys.stdout.write(f"started {run}; follow it with `./mem brain wait`\n")
             for folder, missing in codex_needs(sprint.brain_root).items():
                 sys.stdout.write(

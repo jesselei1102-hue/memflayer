@@ -52,6 +52,7 @@ def test_start_sprint_makes_branch_tree_and_folder(tmp_path: Path) -> None:
     tasks = yaml.safe_load((sprint.folder / "tasks.yaml").read_text(encoding="utf-8"))
     assert tasks["topic"] == "Export Feature"
     assert tasks["target"] == str(target)
+    assert tasks["models"] == {}
     assert tasks["tasks"] == []
     assert (sprint.folder / "plan.md").is_file()
 
@@ -137,3 +138,37 @@ def test_cli_start_sprint_prints_the_folder(tmp_path: Path, capsys) -> None:
     assert main(["start-sprint", "T", "--target", str(target)], workspace=ws) == 0
     assert str(ws / "work" / "t" / "_sprint") in capsys.readouterr().out
     assert main(["start-sprint", "T", "--target", str(tmp_path)], workspace=ws) == 1
+
+
+def test_load_tasks_validates_and_resolves_models(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    sprint = sp.start_sprint(ws, "T", make_repo(tmp_path / "proj"))
+
+    def write_raw(extra: dict, tasks: list[dict]) -> None:
+        base = yaml.safe_load((sprint.folder / "tasks.yaml").read_text(encoding="utf-8"))
+        base.update(extra)
+        base["tasks"] = tasks
+        (sprint.folder / "tasks.yaml").write_text(yaml.safe_dump(base), encoding="utf-8")
+
+    write_raw({"models": {"unknown": "m"}}, [_task()])
+    with pytest.raises(sp.SprintError, match="unknown harness"):
+        sp.load_tasks(sprint)
+
+    write_raw({"models": {"codex": "--bad"}}, [_task()])
+    with pytest.raises(sp.SprintError, match="must not start with '-'"):
+        sp.load_tasks(sprint)
+
+    write_raw({"models": {"codex": "gpt-5.3-codex", "cursor": "auto", "claude": ""}}, [
+        _task(coder="codex", auditor="cursor", backup="claude", coder_model="gpt-5.3-codex-high")
+    ])
+    loaded = sp.load_tasks(sprint)
+    task = loaded["tasks"][0]
+    assert loaded["models"] == {"codex": "gpt-5.3-codex", "cursor": "auto"}
+    # Precedence: CLI override > task role_model (same harness) > sprint models[harness]
+    assert sp.resolve_model(loaded, task, "coder", "codex", override="o3") == "o3"
+    assert sp.resolve_model(loaded, task, "coder", "codex") == "gpt-5.3-codex-high"
+    # Switching to backup harness must NOT inherit primary coder's coder_model.
+    assert sp.resolve_model(loaded, task, "coder", "cursor") == "auto"
+    assert sp.resolve_model(loaded, task, "coder", "claude") is None
+    assert sp.resolve_model(loaded, task, "auditor", "cursor") == "auto"

@@ -350,7 +350,9 @@ def _evidence_lines(task: TaskView, snap: BoardSnapshot, w: int) -> list[tuple[s
             for line in wrap(raw, max(10, w - 2)):
                 out.append((f"  {line}", color, False))
 
-    role_str = f"Roles     coder {task.coder} · auditor {task.auditor}"
+    coder_lbl = f"{task.coder} ({task.coder_model})" if task.coder_model else task.coder
+    auditor_lbl = f"{task.auditor} ({task.auditor_model})" if task.auditor_model else task.auditor
+    role_str = f"Roles     coder {coder_lbl} · auditor {auditor_lbl}"
     if task.coder != task.planned_coder or task.auditor != task.planned_auditor:
         role_str += f" (planned {task.planned_coder}/{task.planned_auditor})"
     if task.backup:

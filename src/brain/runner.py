@@ -107,13 +107,14 @@ def spawn(
     *,
     time_limit_min: float = DEFAULT_LIMIT_MIN,
     harness: str,
+    model: str | None = None,
 ) -> int:
     """Start the run in the background and return the runner's pid at once."""
     task, role, _n = run.rsplit("-", 2)
     path = run_path(sprint, run)
     write_json(path, {
-        "run": run, "task": task, "role": role, "harness": harness, "folder": str(cwd),
-        "main": str(sprint.workspace), "topic": sprint.topic, "argv": argv,
+        "run": run, "task": task, "role": role, "harness": harness, "model": model,
+        "folder": str(cwd), "main": str(sprint.workspace), "topic": sprint.topic, "argv": argv,
         "time_limit_s": float(time_limit_min) * 60, "pid": None, "child": None,
         "started": time.time(), "ended": None, "exit": None, "stop": None,
         "reset": None, "reply": None,
