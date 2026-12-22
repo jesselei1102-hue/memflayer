@@ -22,7 +22,7 @@ CANDIDATES = (
     "/usr/bin/python3",
 )
 PROBE = "import sys, yaml; sys.exit(sys.version_info < (3, 11))"
-VERSION = "0.7.4"
+VERSION = "0.7.5"
 """The npm package to run when no framework is above this file; kept equal to pyproject's."""
 
 
