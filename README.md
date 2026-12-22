@@ -138,6 +138,12 @@ If a session is not being recorded (a hook the harness has not trusted, or one t
 
 With more than one agent set up in a workspace, one of them can run a sprint across the others. Say `/brain` in Claude Code, or "start brain mode" in any agent, and describe the work.
 
+<p align="center">
+  <img src="docs/assets/brain-board.gif" width="860" alt="The brain mode board: Claude, Codex, Cursor and Antigravity as pixel figures that code, audit, wait and celebrate above the task list">
+</p>
+
+Follow the sprint live with `./mem brain board` (demo tasks shown): each figure acts out what its agent is doing.
+
 1. **Plan.** The agent you are talking to, the brain, writes a plan and a task list. Each task gets acceptance checks written before any coding, a coder, an auditor on a different agent, and a backup. Nothing runs until you say yes.
 2. **Code.** Each coder works in the background, in a folder of its own beside your repo (`<repo>.brain/<agent>-coder`), on its own branch.
 3. **Gate.** When a coder finishes, memflayer runs the setup and tests itself, without spending model tokens.

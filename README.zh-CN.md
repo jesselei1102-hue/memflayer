@@ -143,6 +143,12 @@ memflayer setup ~/my-workspace --harness claude --goal "它是用来做什么的
 
 一个工作区里配置了不止一个 agent 时，可以让其中一个带着其他 agent 跑一个 sprint。在 Claude Code 里说 `/brain`，或在任何 agent 里说"开始 brain 模式"，再描述要做的事。
 
+<p align="center">
+  <img src="docs/assets/brain-board.gif" width="860" alt="Brain 模式看板：Claude、Codex、Cursor 和 Antigravity 的像素小人在任务列表上方写代码、审核、等待和庆祝">
+</p>
+
+用 `./mem brain board` 实时查看 sprint（图中是演示任务）：每个小人演的就是对应 agent 正在做的事。
+
 1. **计划。** 你正在对话的这个 agent 就是 brain，它写出计划和任务清单。每个任务都有在写代码之前就定好的验收标准、一个 coder、一个由另一个 agent 担任的 auditor，以及一个备用 agent。你说"可以"之前，什么都不会运行。
 2. **编码。** 每个 coder 在后台工作，用你仓库旁边属于它自己的文件夹（`<仓库>.brain/<agent>-coder`），在自己的分支上。
 3. **检查。** coder 完成后，memflayer 自己运行安装和测试，不花模型 token。
