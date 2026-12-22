@@ -38,7 +38,7 @@ _JOB_PRIORITY: dict[str, int] = {
 
 def display_harness(key: str | None) -> str:
     if not key:
-        return "未记录"
+        return "not recorded"
     return KEY_TO_NAME.get(key.lower(), key)
 
 
@@ -197,7 +197,7 @@ class BoardSnapshot:
     hard_ids: tuple[str, ...]
     merged_count: int
     tokens_summary: str
-    plan_approved: str  # "未记录" until sprint-level approval is stored
+    plan_approved: str  # "not recorded" until sprint-level approval is stored
     warning: str | None = None
 
 
@@ -282,16 +282,16 @@ class UsageCache:
 def _safe_tasks_yaml(sprint: Sprint) -> tuple[list[dict[str, Any]], str | None]:
     path = sprint.folder / "tasks.yaml"
     if not path.is_file():
-        return [], "缺少 tasks.yaml"
+        return [], "Missing tasks.yaml"
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as err:
-        return [], f"tasks.yaml 无法解析: {err}"
+        return [], f"Cannot parse tasks.yaml: {err}"
     if not isinstance(data, dict):
-        return [], "tasks.yaml 格式异常"
+        return [], "Invalid tasks.yaml format"
     raw_tasks = data.get("tasks") or []
     if not isinstance(raw_tasks, list):
-        return [], "tasks.yaml 中 tasks 不是列表"
+        return [], "tasks.yaml: tasks must be a list"
 
     valid: list[dict[str, Any]] = []
     skipped: list[str] = []
@@ -307,7 +307,7 @@ def _safe_tasks_yaml(sprint: Sprint) -> tuple[list[dict[str, Any]], str | None]:
             continue
         seen.add(tid)
         valid.append({**item, "id": tid})
-    warning = f"已忽略非法或重复任务 id: {', '.join(skipped[:3])}" if skipped else None
+    warning = f"Skipped invalid or duplicate task id: {', '.join(skipped[:3])}" if skipped else None
     return valid, warning
 
 
@@ -376,7 +376,7 @@ def _derive_task(
     wait_seen: set[str],
 ) -> TaskView:
     tid = str(raw_task["id"])
-    goal = str(raw_task.get("goal") or "").strip() or "(未填写目标)"
+    goal = str(raw_task.get("goal") or "").strip() or "(no goal)"
     planned_coder_key = str(raw_task.get("coder") or "").lower()
     planned_auditor_key = str(raw_task.get("auditor") or "").lower()
     backup_raw = raw_task.get("backup")
@@ -437,45 +437,47 @@ def _derive_task(
     owner_key = coder_harness
 
     if raw_state == "planned":
-        status = TaskStatus("未开始", 0, "idle", "Brain 启动 coder (需计划已同意)")
+        status = TaskStatus("planned", 0, "idle", "Brain starts coder (after plan approval)")
         owner_key = planned_coder_key
     elif raw_state == "coding":
         if last_coder is not None and _run_alive(last_coder):
-            status = TaskStatus("编码中", 0, "code", "等待编码完成")
+            status = TaskStatus("coding", 0, "code", "Wait for coder")
             owner_key = coder_harness
         elif last_coder is not None and last_coder.get("ended") is None and sys.platform == "win32":
-            status = TaskStatus("编码中", 0, "wait", "Windows 下无法探测进程, 请核对运行状态")
+            status = TaskStatus("coding", 0, "wait", "Cannot probe PID on Windows; check status")
             owner_key = coder_harness
         elif last_coder is not None and last_coder.get("stop") != "finished":
             desc = _safe_describe_stop(last_coder)
             owner_key = coder_harness
             if last_coder.get("stop") == "out-of-usage":
                 act = (
-                    f"Brain 启动 backup ({display_harness(backup_key)})"
+                    f"Brain starts backup ({display_harness(backup_key)})"
                     if backup_key
-                    else "等待额度恢复或更换 harness"
+                    else "Wait for reset or assign another harness"
                 )
-                status = TaskStatus("额度用完", 0, "fail", act)
+                status = TaskStatus("no usage", 0, "fail", act)
             else:
-                status = TaskStatus("编码异常", 0, "fail", "查看 coder 输出后重派或切换 backup")
+                status = TaskStatus("coder err", 0, "fail", "Check coder output, restart or backup")
             note = desc
         elif gate_matches_latest_pass:
-            status = TaskStatus("待审计", 2, "wait", "Brain 启动 auditor")
+            status = TaskStatus("wait audit", 2, "wait", "Brain starts auditor")
             owner_key = coder_harness
         elif last_coder is not None and last_coder.get("stop") == "finished":
-            status = TaskStatus("待检查", 1, "wait", "Brain 执行 wait 或 gate")
+            status = TaskStatus("wait gate", 1, "wait", "Brain runs wait or gate")
             owner_key = coder_harness
         else:
-            status = TaskStatus("编码中", 0, "wait", "核对 coder 运行状态")
+            status = TaskStatus("coding", 0, "wait", "Check coder run status")
             owner_key = planned_coder_key
     elif raw_state == "gate-failed":
         if gate_matches_latest_pass:
             # gate.gate() records a passing rerun without resetting an existing gate-failed state.
-            status = TaskStatus("待审计", 2, "wait", "Brain 启动 auditor")
+            status = TaskStatus("wait audit", 2, "wait", "Brain starts auditor")
             owner_key = coder_harness
-            note = "重跑本地检查已通过 (tasks-state 仍为 gate-failed)"
+            note = "Gate rerun passed (tasks-state still gate-failed)"
         else:
-            status = TaskStatus("检查失败", 1, "fail", "Brain 读 result, 带 --note 退回 coder")
+            status = TaskStatus(
+                "gate fail", 1, "fail", "Brain reads result, sends coder back with --note"
+            )
             gate_run_id = str(gate_data.get("run") or "") if gate_data else ""
             matched_coder = next(
                 (r for r in coders if str(r.get("run")) == gate_run_id), last_coder
@@ -487,20 +489,20 @@ def _derive_task(
             )
             tail = str(gate_data.get("output_tail") or "") if gate_data else ""
             step = str(gate_data.get("step") or "test") if gate_data else "gate"
-            note = _last_error_line(tail) or f"本地检查失败 ({step})"
+            note = _last_error_line(tail) or f"Local gate failed ({step})"
     elif raw_state == "auditing":
         if last_auditor is not None and _run_alive(last_auditor):
-            status = TaskStatus("审计中", 2, "audit", "等待审计结论")
+            status = TaskStatus("auditing", 2, "audit", "Wait for audit verdict")
             owner_key = auditor_harness
         elif (
             last_auditor is not None
             and last_auditor.get("ended") is None
             and sys.platform == "win32"
         ):
-            status = TaskStatus("审计中", 2, "wait", "Windows 下无法探测进程, 请核对运行状态")
+            status = TaskStatus("auditing", 2, "wait", "Cannot probe PID on Windows; check status")
             owner_key = auditor_harness
         elif last_auditor is not None and last_auditor.get("stop") != "finished":
-            status = TaskStatus("审计异常", 2, "fail", "检查 auditor 输出或改派 harness")
+            status = TaskStatus("audit err", 2, "fail", "Check auditor output or reassign harness")
             owner_key = auditor_harness
             note = _safe_describe_stop(last_auditor)
         elif (
@@ -508,26 +510,30 @@ def _derive_task(
             and last_auditor.get("ended") is not None
             and str(last_auditor.get("run") or "") in wait_seen
         ):
-            status = TaskStatus("审计过期", 2, "fail", "重跑 gate 后重新启动 auditor")
+            status = TaskStatus("stale audit", 2, "fail", "Re-run gate, then start auditor again")
             owner_key = auditor_harness
-            note = "审计结果已因分支变化被 wait 忽略"
+            note = "Audit result ignored by wait (branch moved)"
         else:
-            status = TaskStatus("待读结论", 2, "wait", "Brain 执行 wait 读取审计结论")
+            status = TaskStatus("wait read", 2, "wait", "Brain runs wait to record verdict")
             owner_key = auditor_harness
     elif raw_state == "audit-failed":
-        status = TaskStatus("审计失败", 2, "fail", "Brain 读 result, 带 --note 退回 coder")
+        status = TaskStatus(
+            "audit fail", 2, "fail", "Brain reads result, sends coder back with --note"
+        )
         owner_key = auditor_harness
         note = (
             _first_meaningful_line(audit_md_text, skip_verdict=True)
-            or "审计未通过 (详见审计记录)"
+            or "Audit failed (see audit record)"
         )
     elif raw_state == "passed":
-        status = TaskStatus("待合并", 3, "wait", "Brain 执行 merge")
+        status = TaskStatus("to merge", 3, "wait", "Brain runs merge")
         owner_key = auditor_harness
     elif raw_state == "conflict":
-        status = TaskStatus("合并冲突", 3, "fail", "Brain 读 result, 带 --note 退回 coder 解决冲突")
+        status = TaskStatus(
+            "conflict", 3, "fail", "Brain reads result, sends coder back with --note"
+        )
         owner_key = coder_harness
-        note = "合并冲突 (冲突文件未记录)"
+        note = "Merge conflict (conflict files not recorded)"
     elif raw_state == "hard":
         if audit_data is not None and audit_data.get("passed") is True:
             hard_step = 3
@@ -535,17 +541,19 @@ def _derive_task(
             hard_step = 2
         else:
             hard_step = 1
-        status = TaskStatus("需介入", hard_step, "fail", "Brain 自己处理, 或交由 operator 决定")
+        status = TaskStatus(
+            "hard case", hard_step, "fail", "Brain handles directly or asks operator"
+        )
         owner_key = any_harness
         if failures >= 2:
-            note = f"已累计失败 {failures} 次 (进入 hard 原因未单独记录)"
+            note = f"{failures} failures (hard reason not recorded)"
         else:
-            note = f"失败 {failures} 次 (可能是审计回复无 PASS/FAIL)"
+            note = f"{failures} failures (audit reply may lack PASS/FAIL)"
     elif raw_state == "merged":
-        status = TaskStatus("已合并", 4, "done", "已合入 sprint 分支")
+        status = TaskStatus("merged", 4, "done", "Merged into sprint branch")
         owner_key = coder_harness
     else:
-        status = TaskStatus(raw_state, 0, "wait", "核对任务状态")
+        status = TaskStatus(raw_state[:11], 0, "wait", "Check task state")
         owner_key = any_harness
 
     # Evidence fields for detail view (never fabricated; associate audit md with the right run)
@@ -559,10 +567,13 @@ def _derive_task(
     gate_tail: tuple[str, ...] = ()
     if gate_data is not None:
         passed_flag = gate_data.get("passed")
-        step_name = str(gate_data.get("step") or "未记录")
-        verdict_txt = (
-            "通过" if passed_flag is True else ("失败" if passed_flag is False else "未记录")
-        )
+        step_name = str(gate_data.get("step") or "not recorded")
+        if passed_flag is True:
+            verdict_txt = "passed"
+        elif passed_flag is False:
+            verdict_txt = "failed"
+        else:
+            verdict_txt = "not recorded"
         gate_summary = f"{verdict_txt} · step={step_name}"
         if gate_data.get("run"):
             gate_summary += f" · run={gate_data['run']}"
@@ -585,11 +596,11 @@ def _derive_task(
         elif raw_state == "audit-failed":
             a_state = "FAIL"
         elif raw_state == "hard":
-            a_state = "已结束 (hard)"
+            a_state = "ended (hard)"
         elif receipt_run_id and receipt_run_id in wait_seen:
-            a_state = "已忽略 (过期)"
+            a_state = "ignored (stale)"
         else:
-            a_state = "进行中 / 待 wait"
+            a_state = "pending / wait"
         audit_summary = f"{a_state}" + (f" · run={receipt_run_id}" if receipt_run_id else "")
 
     # Never present invalidated or stale audits/<task>.md as the current audit record.
@@ -688,7 +699,7 @@ def _build_desks(
                 key=key,
                 task=chosen,
                 job=chosen.status.job if chosen else "idle",
-                label=chosen.status.label if chosen else "空闲",
+                label=chosen.status.label if chosen else "idle",
                 extra=extra,
                 run_count=len(h_runs),
                 tokens=tok_text,
@@ -731,6 +742,6 @@ def load_board(sprint: Sprint, *, cache: UsageCache | None = None) -> BoardSnaps
         hard_ids=hard_ids,
         merged_count=merged_count,
         tokens_summary=_summarize_tokens(all_runs, usage),
-        plan_approved="未记录",
+        plan_approved="not recorded",
         warning=warning,
     )

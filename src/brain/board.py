@@ -27,7 +27,7 @@ MARK: dict[str, str] = {
     "idle": "○",
     "done": "✓",
 }
-FILTERS: tuple[str, ...] = ("全部", "进行中", "待处理", "未开始", "已合并")
+FILTERS: tuple[str, ...] = ("All", "Active", "Pending", "Planned", "Merged")
 _ANIM_TICK_S = 0.125
 
 
@@ -202,7 +202,7 @@ def _masthead(s: Screen, app: BoardApp, pad: int, compact: bool, live: bool) -> 
 
     total = len(snap.tasks)
     merged = snap.merged_count
-    label = f"{merged}/{total} 已合并"
+    label = f"{merged}/{total} merged"
     tag = "PAUSED" if app.paused else ("LIVE" if live else "READ-ONLY")
     if snap.hard_ids and s.cols >= 96:
         tag = f"HARD {len(snap.hard_ids)} · {tag}"
@@ -270,12 +270,12 @@ def _desks(s: Screen, app: BoardApp, pad: int, compact: bool) -> int:
 def _tasklist(s: Screen, app: BoardApp, x: int, y: int, w: int, end: int) -> None:
     snap = app.snapshot
     if not snap.tasks:
-        msg = snap.warning or "tasks.yaml 尚无任务"
+        msg = snap.warning or "No tasks in tasks.yaml yet"
         s.text(x + 1, y + 1, msg, "dim", True, limit=w - 2)
         s.text(
             x + 1,
             y + 3,
-            "编写 plan.md 和 tasks.yaml 后界面会自动刷新 (按 r 立即刷新)。",
+            "Write plan.md and tasks.yaml; board refreshes automatically (press r to reload).",
             "faint",
             limit=w - 2,
         )
@@ -304,7 +304,9 @@ def _tasklist(s: Screen, app: BoardApp, x: int, y: int, w: int, end: int) -> Non
     cur = app.selected
     idx = items.index(cur) if cur in items else 0
     start = max(0, min(idx - count // 2, len(items) - count))
-    for i, task in enumerate(items[start : start + count]):
+    visible = items[start : start + count]
+    id_w = min(8, max(4, max(width(t.id) for t in visible)))
+    for i, task in enumerate(visible):
         row = y + i * pitch
         if row >= end:
             break
@@ -312,13 +314,12 @@ def _tasklist(s: Screen, app: BoardApp, x: int, y: int, w: int, end: int) -> Non
         if active:
             s.fill(x, row, w, "focus")
             s.text(x, row, "▎", "accent", True)
-        id_w = min(8, max(5, width(task.id) + 2))
         s.text(x + 2, row, task.id, "accent" if active else "dim", active, limit=id_w)
         show_owner = w >= 55
         status_w = 13
         owner_w = 13 if show_owner else 0
-        goal_x = x + 2 + id_w
-        goal_limit = max(6, w - (2 + id_w) - owner_w - status_w - 2)
+        goal_x = x + 2 + id_w + 2
+        goal_limit = max(6, w - (2 + id_w + 2) - owner_w - status_w - 2)
         s.text(
             goal_x,
             row,
@@ -343,37 +344,37 @@ def _evidence_lines(task: TaskView, snap: BoardSnapshot, w: int) -> list[tuple[s
         out.append(("", "dim", False))
         out.append((heading, "accent", True))
         if not body:
-            out.append(("  未记录", "faint", False))
+            out.append(("  not recorded", "faint", False))
             return
         for raw in body:
             for line in wrap(raw, max(10, w - 2)):
                 out.append((f"  {line}", color, False))
 
-    role_str = f"角色  coder {task.coder} · auditor {task.auditor}"
+    role_str = f"Roles     coder {task.coder} · auditor {task.auditor}"
     if task.coder != task.planned_coder or task.auditor != task.planned_auditor:
-        role_str += f" (原计划 {task.planned_coder}/{task.planned_auditor})"
+        role_str += f" (planned {task.planned_coder}/{task.planned_auditor})"
     if task.backup:
         role_str += f" · backup {task.backup}"
     meta_bits = [
-        f"目标  {task.goal}",
-        f"状态  {task.raw_state}  ·  失败 {task.failures}/2",
-        f"分支  {task.branch}",
+        f"Goal      {task.goal}",
+        f"State     {task.raw_state}  ·  failures {task.failures}/2",
+        f"Branch    {task.branch}",
         role_str,
-        f"计划已获同意  {snap.plan_approved}",
+        f"Plan      approved: {snap.plan_approved}",
     ]
     if task.raw_state == "merged":
-        meta_bits.append(f"合入分支  {snap.branch} · merge commit: 未记录")
+        meta_bits.append(f"Merged to {snap.branch} · merge commit: not recorded")
     elif task.raw_state == "conflict":
-        meta_bits.append("冲突文件  未记录")
+        meta_bits.append("Conflicts not recorded")
     elif task.raw_state == "hard":
-        meta_bits.append("进入 hard 原因 / 失败历史  未记录")
+        meta_bits.append("Hard info reason / failure history: not recorded")
     for line in meta_bits:
         for wrapped in wrap(line, w):
             out.append((wrapped, "dim", False))
 
-    add_section("验收条件", [f"• {c}" for c in task.acceptance] if task.acceptance else None)
-    add_section("运行记录", list(task.runs) if task.runs else None)
-    add_section("Coder 回复", [task.coder_reply] if task.coder_reply else None, color="text")
+    add_section("Acceptance", [f"• {c}" for c in task.acceptance] if task.acceptance else None)
+    add_section("Runs", list(task.runs) if task.runs else None)
+    add_section("Coder reply", [task.coder_reply] if task.coder_reply else None, color="text")
 
     gate_lines: list[str] = []
     if task.gate_summary:
@@ -382,7 +383,7 @@ def _evidence_lines(task: TaskView, snap: BoardSnapshot, w: int) -> list[tuple[s
         gate_lines.append(f"commit  {task.gate_commit}")
     if task.gate_tail:
         gate_lines.extend(task.gate_tail)
-    add_section("本地检查 (Local gate)", gate_lines or None)
+    add_section("Local gate", gate_lines or None)
 
     audit_body: list[str] = []
     if task.audit_summary:
@@ -391,9 +392,9 @@ def _evidence_lines(task: TaskView, snap: BoardSnapshot, w: int) -> list[tuple[s
         audit_body.append(f"commit  {task.audit_commit}")
     if task.audit_lines:
         audit_body.extend(task.audit_lines)
-    add_section("审计记录", audit_body or None, color="text")
+    add_section("Audit", audit_body or None, color="text")
     if task.prior_audit_lines:
-        add_section("上轮审计记录 (历史)", list(task.prior_audit_lines), color="dim")
+        add_section("Prior audit (stale)", list(task.prior_audit_lines), color="dim")
 
     return out
 
@@ -410,7 +411,7 @@ def _pipeline(
 ) -> None:
     step, job = task.status.step, task.status.job
     x_goal = s.text(x, y, task.id, "accent", True)
-    tag = ("详情 (↑↓滚动)" if expanded else "任务流程") if w >= 39 else ""
+    tag = ("Details (↑↓ scroll)" if expanded else "Pipeline") if w >= 39 else ""
     tag_w = (width(tag) + 2) if tag else 0
     goal_limit = max(4, w - (x_goal - x) - 2 - tag_w)
     s.text(x_goal + 2, y, task.goal, "text", True, limit=goal_limit)
@@ -419,10 +420,10 @@ def _pipeline(
 
     available = end - y
     steps = (
-        ("编码", task.coder),
-        ("检查", "Local gate"),
-        ("审计", task.auditor),
-        ("合并", "Brain"),
+        ("Code", task.coder),
+        ("Gate", "Local gate"),
+        ("Audit", task.auditor),
+        ("Merge", "Brain"),
     )
 
     # At tight heights (e.g. 22 rows), fold the summary header into the scrollable evidence body
@@ -433,8 +434,8 @@ def _pipeline(
             done, now = i < step, i == step
             color = "done" if done else job if now else "faint"
             icon = "✓" if done else MARK[job] if now else "○"
-            outcome = "完成" if done else task.status.label if now else "—"
-            scroll_lines.append((f" {icon}  {stage}  {owner}  ·  {outcome}", color, now))
+            outcome = "done" if done else task.status.label if now else "—"
+            scroll_lines.append((f" {icon}  {stage:<5} {owner}  ·  {outcome}", color, now))
         if task.note:
             for ln in wrap(task.note, w):
                 scroll_lines.append((ln, "fail", False))
@@ -467,7 +468,7 @@ def _pipeline(
                 s.text(x + 1, row + dy, "│", "done" if done else "line")
         s.text(x + 5, row, stage, "text" if now else "dim", now)
         s.text(x + 13, row, owner, "text" if now else "dim", now, limit=max(6, w - 24))
-        outcome = "完成" if done else task.status.label if now else "—"
+        outcome = "done" if done else task.status.label if now else "—"
         s.text(x + w - width(outcome), row, outcome, color, now)
         row += gap
 
@@ -482,21 +483,21 @@ def _pipeline(
 
     if not expanded:
         if row + 1 < end:
-            first_check = task.acceptance[0] if task.acceptance else "未记录"
-            s.text(x, row + 1, f"验收  {first_check}", "dim", limit=w)
+            first_check = task.acceptance[0] if task.acceptance else "not recorded"
+            s.text(x, row + 1, f"Check  {first_check}", "dim", limit=w)
         if available >= 20 and row + 3 < end:
-            meta = f"分支  {task.branch}"
+            meta = f"Branch {task.branch}"
             if task.failures:
-                meta += f"  ·  失败 {task.failures}/2"
+                meta += f"  ·  failures {task.failures}/2"
             s.text(x, row + 3, meta, "dim", limit=w)
         if available >= 23 and row + 5 < end:
-            s.text(x, row + 5, "运行记录", "accent", True)
+            s.text(x, row + 5, "Runs", "accent", True)
             if task.runs:
                 for j, msg in enumerate(task.runs[-4:]):
                     if row + 6 + j < end:
                         s.text(x, row + 6 + j, msg, "dim", limit=w)
             elif row + 6 < end:
-                s.text(x, row + 6, "尚未启动 (Enter 查看完整字段)", "faint", limit=w)
+                s.text(x, row + 6, "No runs yet (Enter for details)", "faint", limit=w)
         return
 
     # Expanded scrollable evidence view
@@ -517,19 +518,19 @@ def _footer(s: Screen, app: BoardApp, pad: int) -> None:
     if s.rows >= 26:
         s.text(pad, y - 1, "─" * (s.cols - pad * 2), "line")
     actions: list[tuple[str, str]] = [
-        ("↑↓", "滚动" if app.detail else "任务"),
-        ("←→", "筛选"),
-        ("Enter", "返回" if app.detail else "详情"),
-        ("r", "刷新"),
-        ("t", "主题"),
-        ("?", "帮助"),
-        ("q", "退出"),
+        ("↑↓", "scroll" if app.detail else "task"),
+        ("←→", "filter"),
+        ("Enter", "back" if app.detail else "detail"),
+        ("r", "reload"),
+        ("t", "theme"),
+        ("?", "help"),
+        ("q", "quit"),
     ]
     if s.cols >= 110:
-        actions.insert(2, ("1-4", "角色"))
-        actions.insert(-3, ("p", "播放" if app.paused else "暂停"))
+        actions.insert(2, ("1-4", "desk"))
+        actions.insert(-3, ("p", "play" if app.paused else "pause"))
     if s.cols < 76:
-        actions = [a for a in actions if a[0] not in ("t", "←→")]
+        actions = [a for a in actions if a[0] not in ("t", "←→", "r")]
     x = pad
     for key, label in actions:
         x = s.text(x, y, key, "text", True)
@@ -558,13 +559,14 @@ def render(app: BoardApp, cols: int, rows: int, *, live: bool = True) -> Screen:
 
     if app.help:
         help_lines = (
-            "键盘与鼠标 (只读视图)",
-            "↑↓ / j k   切换任务 (详情页内上下滚动)     ←→ / h l   筛选状态",
-            "1-4        定位顶部对应角色的任务          Enter      展开 / 收起详情",
-            "r          立即重新读取 sprint 文件        p          暂停 / 播放动画",
-            "t          切换深浅主题                    Esc        返回 / 清除筛选",
-            f"计划已获同意: {app.snapshot.plan_approved}  ·  Token: {app.snapshot.tokens_summary}",
-            "只读展示: 不写入 sprint 文件, 不启动/停止/合并任务。按任意键返回。",
+            "Keys & Mouse (read-only)",
+            "↑↓ / j k   Select task (scroll in detail)   ←→ / h l   Filter",
+            "1-4        Jump to harness desk task        Enter      Toggle detail",
+            "r          Reload sprint files now          p          Pause / resume",
+            "t          Toggle dark / light theme        Esc        Back / clear filter",
+            f"Plan approved: {app.snapshot.plan_approved}"
+            f"  ·  Tokens: {app.snapshot.tokens_summary}",
+            "Read-only view: never writes sprint files or runs commands. Press any key.",
         )
         for j, msg in enumerate(help_lines):
             if start + j < end:
@@ -580,7 +582,7 @@ def render(app: BoardApp, cols: int, rows: int, *, live: bool = True) -> Screen:
         if app.selected is not None:
             _pipeline(s, app, app.selected, pad + left + 6, start, area - left - 6, end, False)
         else:
-            s.text(pad + left + 6, start + 1, "选中任务后显示流程", "faint")
+            s.text(pad + left + 6, start + 1, "Select a task to view its pipeline", "faint")
     else:
         _tasklist(s, app, pad, start, area, end)
 

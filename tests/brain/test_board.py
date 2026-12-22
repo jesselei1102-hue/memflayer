@@ -80,7 +80,7 @@ def test_empty_sprint_renders_without_crashing(sprint: Sprint) -> None:
     for cols, rows in ((64, 22), (80, 24), (120, 36)):
         screen = render(app, cols, rows, live=False)
         assert all(width("".join(cell[0] for cell in row)) == cols for row in screen.c)
-        assert "0/0 已合并" in screen.plain()
+        assert "0/0 merged" in screen.plain()
 
 
 def test_corrupt_or_missing_files_degrade_gracefully(sprint: Sprint) -> None:
@@ -90,7 +90,7 @@ def test_corrupt_or_missing_files_degrade_gracefully(sprint: Sprint) -> None:
     snap = load_board(sprint)
     assert len(snap.tasks) == 1
     assert snap.tasks[0].raw_state == "planned"
-    assert snap.tasks[0].status.label == "未开始"
+    assert snap.tasks[0].status.label == "planned"
 
 
 def _task_spec(
@@ -194,22 +194,22 @@ def test_derives_all_sprint_states_and_coding_substates(
     snap = load_board(sprint)
     by_id = {t.id: t for t in snap.tasks}
 
-    assert by_id["S1"].status.label == "未开始"
-    assert (by_id["S2"].status.label, by_id["S2"].status.job) == ("编码中", "code")
-    assert (by_id["S3"].status.label, by_id["S3"].status.step) == ("待检查", 1)
-    assert (by_id["S4"].status.label, by_id["S4"].status.step) == ("待审计", 2)
-    assert by_id["S5"].status.label == "额度用完" and "Cursor" in by_id["S5"].status.action
-    assert by_id["S6"].status.label == "检查失败" and "FAILED test_x.py" in by_id["S6"].note
-    assert (by_id["S7"].status.label, by_id["S7"].status.job) == ("审计中", "audit")
-    assert by_id["S8"].status.label == "审计失败" and "missing edge test" in by_id["S8"].note
-    assert by_id["S9"].status.label == "待合并"
-    assert by_id["S10"].status.label == "合并冲突"
-    assert by_id["S11"].status.label == "需介入" and by_id["S11"].failures == 2
-    assert by_id["S12"].status.label == "已合并"
+    assert by_id["S1"].status.label == "planned"
+    assert (by_id["S2"].status.label, by_id["S2"].status.job) == ("coding", "code")
+    assert (by_id["S3"].status.label, by_id["S3"].status.step) == ("wait gate", 1)
+    assert (by_id["S4"].status.label, by_id["S4"].status.step) == ("wait audit", 2)
+    assert by_id["S5"].status.label == "no usage" and "Cursor" in by_id["S5"].status.action
+    assert by_id["S6"].status.label == "gate fail" and "FAILED test_x.py" in by_id["S6"].note
+    assert (by_id["S7"].status.label, by_id["S7"].status.job) == ("auditing", "audit")
+    assert by_id["S8"].status.label == "audit fail" and "missing edge test" in by_id["S8"].note
+    assert by_id["S9"].status.label == "to merge"
+    assert by_id["S10"].status.label == "conflict"
+    assert by_id["S11"].status.label == "hard case" and by_id["S11"].failures == 2
+    assert by_id["S12"].status.label == "merged"
 
     assert snap.hard_ids == ("S11",)
     assert snap.merged_count == 1
-    assert snap.plan_approved == "未记录"
+    assert snap.plan_approved == "not recorded"
 
     # Codex owns S2 (code), S7 (audit), S6 (fail) -> desk picks active running job & reports extra
     codex_desk = next(d for d in snap.desks if d.key == "codex")
@@ -223,14 +223,14 @@ def test_derives_all_sprint_states_and_coding_substates(
             app.light = light
             s = render(app, cols, rows, live=True)
             assert all(width("".join(cell[0] for cell in row)) == cols for row in s.c)
-            assert "q 退出" in s.plain()
+            assert "q quit" in s.plain()
     app.key("\r")
     detail_top = render(app, 120, 36, live=True).plain()
-    assert "计划已获同意" in detail_top and "未记录" in detail_top
+    assert "Plan      approved: not recorded" in detail_top
     app.key("PGDN")
     app.key("PGDN")
     detail_scrolled = render(app, 120, 36, live=True).plain()
-    assert "审计记录" in detail_scrolled
+    assert "Audit" in detail_scrolled
     assert _tree_digest(sprint.folder) == before
 
 
@@ -344,7 +344,7 @@ def test_interactive_pty_restores_terminal(sprint: Sprint) -> None:
     try:
         expect("memflayer")
         os.write(master, b"\r")
-        expect("验收条件")
+        expect("Acceptance")
         os.write(master, b"tp\x1b")
         os.write(master, b"q")
         expect("\033[?1049l")
@@ -388,7 +388,7 @@ def test_windows_avoids_posix_process_probes(
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(runner, "alive", _boom)
     snap = load_board(sprint)
-    assert snap.tasks[0].status.label == "编码中"
+    assert snap.tasks[0].status.label == "coding"
     assert "Windows" in snap.tasks[0].runs[0]
 
 
@@ -404,7 +404,7 @@ def test_rejects_traversal_task_ids_with_warning(sprint: Sprint) -> None:
     )
     snap = load_board(sprint)
     assert [t.id for t in snap.tasks] == ["OK-1"]
-    assert snap.warning is not None and "忽略非法" in snap.warning
+    assert snap.warning is not None and "Skipped invalid" in snap.warning
 
 
 def test_separates_stale_audit_md_from_pending_retry(
@@ -428,7 +428,7 @@ def test_separates_stale_audit_md_from_pending_retry(
     app.key("\r")
     app.key("PGDN")
     detail = render(app, 120, 44).plain()
-    assert "上轮审计记录" in detail
+    assert "Prior audit" in detail
 
 
 def test_recognizes_passing_gate_retry_after_gate_failed(sprint: Sprint) -> None:
@@ -445,7 +445,7 @@ def test_recognizes_passing_gate_retry_after_gate_failed(sprint: Sprint) -> None
         },
     )
     snap = load_board(sprint)
-    assert snap.tasks[0].status.label == "待审计"
+    assert snap.tasks[0].status.label == "wait audit"
     assert snap.tasks[0].status.step == 2
 
 
@@ -462,7 +462,7 @@ def test_pipeline_shows_actual_backup_harness(
     assert task.coder == "Cursor"
     assert task.planned_coder == "Claude"
     out = render(BoardApp(snap), 120, 36).plain()
-    assert "编码" in out and "Cursor" in out
+    assert "Code" in out and "Cursor" in out
 
 
 def test_malformed_tasks_yaml_and_traces_and_state_degrade_safely(
@@ -493,7 +493,7 @@ def test_malformed_tasks_yaml_and_traces_and_state_degrade_safely(
     # 3. Malformed tasks.yaml during CLI startup
     (sprint.folder / "tasks.yaml").write_text("topic: [broken\n", encoding="utf-8")
     assert main(["board", "--dump"], workspace=sprint.workspace) == 0
-    assert "无法解析" in capsys.readouterr().out
+    assert "Cannot parse" in capsys.readouterr().out
 
 
 def test_min_height_detail_scrolls_to_evidence_and_long_id_fits_desk(sprint: Sprint) -> None:
@@ -554,7 +554,7 @@ def test_failed_and_invalidated_and_stale_audits_handled_accurately(sprint: Spri
     )
     write_json(sprint.folder / "wait.seen", ["A-auditor-1"])
     t3 = load_board(sprint).tasks[0]
-    assert t3.status.label == "审计过期"
+    assert t3.status.label == "stale audit"
     assert "gate" in t3.status.action
 
 
@@ -601,7 +601,7 @@ def test_partial_warning_displayed_and_split_escape_buffered_and_long_goal(sprin
     snap = load_board(sprint)
     app = BoardApp(snap)
     main_plain = render(app, 120, 36).plain()
-    assert "忽略非法" in main_plain and "OK-1" in main_plain
+    assert "Skipped invalid" in main_plain and "OK-1" in main_plain
 
     # Split escape sequence across two chunks must navigate down, not trigger ESC
     app.key("\r")
