@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.3
+
+### Added
+
+- **`./mem brain board`**: a read-only interactive terminal board for brain mode. Shows four animated pixel harness desks (Claude, Codex, Cursor, Antigravity), a filterable task list, a four-step task pipeline, and a scrollable evidence view reading `tasks.yaml`, `tasks-state.json`, `runs/`, `gate/`, `audits/`, and normalized token usage from `memory/traces/`. Supports dark and light themes (`t` / `--light`), live disk refresh (`r` / `--refresh`), keyboard and mouse navigation, compact `80x24` terminals, and plain-text `--dump` fallback.
+
 ## 0.7.2
 
 ### Fixed
