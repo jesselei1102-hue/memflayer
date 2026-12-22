@@ -18,9 +18,10 @@ from brain.harnesses import HARNESSES
 from brain.merge import MergeRefusedError, merge
 from brain.roster import format_roster, roster
 from brain.runner import DEFAULT_LIMIT_MIN
-from brain.sprint import SprintError, current_sprint, start_sprint
+from brain.sprint import SprintError, current_sprint, find_task, start_sprint
 from brain.start import StartRefusedError, start
 from brain.status import result, status, stop, wait
+from brain.tryout import not_tried, try_auditors
 
 
 def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int:
@@ -30,6 +31,8 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
     begin.add_argument("topic")
     begin.add_argument("--target", type=Path, help="the git repo to change (default: here)")
     sub.add_parser("roster", help="which harnesses can take workers: wired, installed, logged in")
+    tryout = sub.add_parser(
+        "try-auditors", help="each auditor checks a tiny example: one short run each")
     check = sub.add_parser("gate", help="run setup and tests in the task's coder folder")
     check.add_argument("task")
     go = sub.add_parser("start", help="send a task to a coder or an auditor, in the background")
@@ -60,7 +63,7 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
     halt.add_argument("task", nargs="?")
     join = sub.add_parser("merge", help="merge a task that passed into the sprint branch")
     join.add_argument("task")
-    for command in (check, go, follow, overview, board_cmd, show, halt, join):
+    for command in (tryout, check, go, follow, overview, board_cmd, show, halt, join):
         command.add_argument("--sprint", help="the sprint's topic (default: the newest sprint)")
     args = parser.parse_args(argv)
     here = (workspace or Path(".")).resolve()
@@ -73,9 +76,13 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
                 f"sprint branch: {sprint.branch} (worktree {sprint.sprint_tree})\n"
                 f"roster:\n{format_roster(roster(here))}"
                 f"next: write plan.md and tasks.yaml there (confirm models with the operator), "
-                f"then ask for a yes\n"
+                f"then ask for a yes; after it, `./mem brain try-auditors` before the first start\n"
             )
             return 0
+        if args.command == "try-auditors":
+            ready, lines = try_auditors(current_sprint(here, args.sprint))
+            sys.stdout.write("\n".join(lines or ["tasks.yaml has no tasks yet"]) + "\n")
+            return 0 if ready else 1
         if args.command == "gate":
             sprint = current_sprint(here, args.sprint)
             checked = gate(sprint, args.task)
@@ -84,6 +91,9 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
             return 0 if checked.passed else 1
         if args.command == "start":
             sprint = current_sprint(here, args.sprint)
+            if args.role == "coder" and (warning := not_tried(
+                    sprint, find_task(sprint, args.task))):
+                sys.stdout.write(f"warning: {warning}\n")
             run = start(sprint, args.task, args.role, harness=args.harness, model=args.model,
                         force=args.force, note=args.note, time_limit_min=args.time_limit)
             sys.stdout.write(f"started {run}; follow it with `./mem brain wait`\n")

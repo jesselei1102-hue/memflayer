@@ -1,0 +1,1 @@
+{"conversation_id": "00000000-0000-0000-0000-000000000000", "status": "SUCCESS", "response": "", "duration_seconds": 13.142832, "num_turns": 1, "denied_actions": [{"action": "read_file", "display_name": "ReadFile"}]}

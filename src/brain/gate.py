@@ -1,8 +1,9 @@
 """The gate: the sprint's setup and test commands in the coder's folder. No model tokens.
 
-Setup runs again only when the target's lock files changed (their hash is kept in the
-worktree's own git dir). What the coder left uncommitted is committed first, so the diff,
-the tests and a later merge all see one tree. Any failure is a result, never a crash.
+Setup also runs before a coder starts, because its sandbox may have no network. It runs again
+only when the target's lock files changed (their hash is kept in the worktree's own git dir).
+What the coder left uncommitted is committed first, so the diff, the tests and a later merge all
+see one tree. Any failure is a result, never a crash.
 """
 
 from __future__ import annotations
@@ -85,6 +86,22 @@ def _tail(text: str) -> str:
     return "\n".join(text.splitlines()[-TAIL_LINES:])
 
 
+def run_setup(folder: Path, setup: str) -> str | None:
+    """Run the setup command unless it already ran for these lock files. Its failure, or None."""
+    if not setup:
+        return None
+    marker = Path(git.run_git(folder, "rev-parse", "--path-format=absolute",
+                              "--git-path", "brain-setup.sha"))
+    wanted = _lock_hash(folder)
+    if marker.is_file() and marker.read_text(encoding="utf-8").strip() == wanted:
+        return None
+    code, output = _sh(setup, folder)
+    if code != 0:
+        return _tail(f"$ {setup}\n{output}\nexit {code}")
+    marker.write_text(wanted + "\n", encoding="utf-8")
+    return None
+
+
 @exclusive
 def gate(
     sprint: Sprint, task_id: str, *, folder: Path | None = None, run_id: str | None = None
@@ -122,18 +139,10 @@ def gate(
     (sprint.folder / "diffs").mkdir(parents=True, exist_ok=True)
     (sprint.folder / "diffs" / f"{task_id}.diff").write_text(diff + "\n", encoding="utf-8")
 
-    result = None
-    if setup:
-        marker = Path(git.run_git(folder, "rev-parse", "--path-format=absolute",
-                                  "--git-path", "brain-setup.sha"))
-        wanted = _lock_hash(folder)
-        if not marker.is_file() or marker.read_text(encoding="utf-8").strip() != wanted:
-            code, output = _sh(setup, folder)
-            if code != 0:
-                result = GateResult(False, "setup", _tail(f"$ {setup}\n{output}\nexit {code}"))
-            else:
-                marker.write_text(wanted + "\n", encoding="utf-8")
-    if result is None:
+    failed = run_setup(folder, setup)
+    if failed is not None:
+        result = GateResult(False, "setup", failed)
+    else:
         if not test:
             result = GateResult(False, "test", "no test command in tasks.yaml")
         else:

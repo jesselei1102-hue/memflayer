@@ -69,11 +69,12 @@ def test_audit_pass_and_fail_lines(sprint, first, state, failures) -> None:
     assert (sprint.folder / "audits" / "A.md").read_text(encoding="utf-8").startswith(first)
 
 
-def test_unparseable_audit_is_hard(sprint) -> None:
+def test_an_audit_without_a_verdict_is_a_failed_run_not_a_hard_case(sprint) -> None:
     _run_file(sprint, "A-auditor-1", harness="codex", reply="Looks fine to me")
     lines = bs.wait(sprint, timeout_s=0.2, poll_s=0.1)
-    assert read_state(sprint)["A"]["state"] == "hard"
-    assert any("hard" in line for line in lines)
+    assert "A" not in read_state(sprint)  # neither a state nor a failure
+    assert any("no answer" in line for line in lines)
+    assert not (sprint.folder / "audits" / "A.md").exists()
 
 
 def test_stop_kills_and_marks(sprint) -> None:
@@ -125,12 +126,11 @@ def test_cli_status_wait_result_stop(sprint, capsys) -> None:
     assert "nothing to stop" in capsys.readouterr().out
 
 
-def test_verdict_after_a_glued_preamble() -> None:
-    """Cursor's result joins its opening remark to the verdict (live, 2026-12-19)."""
+def test_only_a_line_of_its_own_is_a_verdict() -> None:
+    """Cursor's `json` result joins its opening remark to the verdict (live, 2026-12-19)."""
     reply = (FIXTURES / "cursor-audit-pass.txt").read_text(encoding="utf-8")
     assert reply.splitlines()[0].endswith("artifacts.PASS")
-    assert bs.verdict(reply) == "PASS"
-    assert bs.verdict("First I read the diff.FAIL\nx is wrong") == "FAIL"
+    assert bs.verdict(reply) is None
     assert bs.verdict("**PASS**\nok") == "PASS"
     assert bs.verdict("The tests PASS but I am unsure") is None
     assert bs.verdict("Looks fine to me") is None

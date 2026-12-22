@@ -155,7 +155,7 @@ memflayer setup ~/my-workspace --harness claude --goal "它是用来做什么的
 
 你只和 brain 对话。coder 用完额度时，会把它的分支交给备用 agent 接着做。worker 和 brain 记录到同一份 Journal 和 Memory，但它们的会话标记为自动：不会变成你的 Fact。worker 提出的内容要等确认；brain 可以确认其中一部分，`./mem memory review --confirmed-by brain` 会把这些列出来供你核对。不会推送任何东西，也不会动你的主分支。
 
-`./mem brain status` 显示每个任务和每个 agent 用了多少 token；`./mem brain stop` 停止 worker。完整流程在你工作区的 `skills/builtin/brain.md`。
+`./mem brain status` 显示每个任务和每个 agent 用了多少 token；`./mem brain stop` 停止 worker。`./mem brain try-auditors` 先让每个 auditor 审核一个很小的示例，这样在 sprint 开始前就知道哪些能用。完整流程在你工作区的 `skills/builtin/brain.md`。
 
 ## 为什么要有它
 

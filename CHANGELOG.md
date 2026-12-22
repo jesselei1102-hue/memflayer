@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`./mem brain try-auditors`**: each auditor in `tasks.yaml` checks a tiny example with a planted fault before the sprint relies on it, one short run each. Starting a coder warns when its auditor has not passed.
+- `tasks.yaml` takes an `effort:` mapping per harness, next to `models:`.
+
+### Changed
+
+- **Antigravity auditors may read the coder's folder**, which lies beside the project. The permission is for reading that one folder in that one run (`agy --settings`) and is not saved.
+- Setup also runs before a coder starts, so a coder whose sandbox has no network finds its packages. If it fails, the coder is told and still starts.
+
+### Fixed
+
+- Cursor's and Antigravity's verdicts are read from their last message. Their `json` result joins working remarks to the answer, which hid the PASS or FAIL line.
+- An auditor that gave no answer is reported as a failed run with the reason. It no longer makes the task a hard case, and the last real audit is kept.
+- A coder cannot take a folder that an auditor is reading, and an auditor never reads a folder that holds another task.
+
 ## 0.7.5
 
 ### Changed

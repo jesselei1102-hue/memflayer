@@ -7,12 +7,14 @@ from pathlib import Path
 
 import pytest
 import yaml
+from tests.brain.bench import Bench
 from tests.brain.test_sprint import make_repo
 
 from adapter.codex import materialize_codex
 from adapter.cursor import materialize_cursor
 from adapter.init import init_workspace
 from brain.sprint import start_sprint
+from brain.status import stop
 
 _SAFE_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 
@@ -44,3 +46,17 @@ def sprint(tmp_path: Path):
     script = tmp_path / "fake.py"
     script.write_text(FAKE, encoding="utf-8")
     return s
+
+
+@pytest.fixture
+def bench(tmp_path: Path):
+    made = Bench(tmp_path)
+    yield made
+    stop(made.sprint)
+
+
+@pytest.fixture
+def recorded():
+    """A real CLI's output for a tiny audit, recorded on 2026-12-23; paths and ids replaced."""
+    folder = Path(__file__).parent / "fixtures"
+    return lambda name: (folder / f"audit-{name}").read_text(encoding="utf-8")

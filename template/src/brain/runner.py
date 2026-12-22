@@ -108,16 +108,24 @@ def spawn(
     time_limit_min: float = DEFAULT_LIMIT_MIN,
     harness: str,
     model: str | None = None,
+    effort: str | None = None,
+    reads: Path | None = None,
+    path: Path | None = None,
 ) -> int:
-    """Start the run in the background and return the runner's pid at once."""
+    """Start the run in the background and return the runner's pid at once.
+
+    `reads` is the coder folder an auditor reads: no coder may take it meanwhile.
+    `path` keeps the run file out of the sprint's runs.
+    """
     task, role, _n = run.rsplit("-", 2)
-    path = run_path(sprint, run)
+    path = path or run_path(sprint, run)
     write_json(path, {
         "run": run, "task": task, "role": role, "harness": harness, "model": model,
+        "effort": effort, "reads": str(reads) if reads else None,
         "folder": str(cwd), "main": str(sprint.workspace), "topic": sprint.topic, "argv": argv,
         "time_limit_s": float(time_limit_min) * 60, "pid": None, "child": None,
         "started": time.time(), "ended": None, "exit": None, "stop": None,
-        "reset": None, "reply": None,
+        "reset": None, "detail": None, "reply": None,
     })
     src = str(Path(__file__).resolve().parents[1])
     env = dict(os.environ)
@@ -255,9 +263,13 @@ def run(path: Path) -> int:
     stdout = out_path.read_text(encoding="utf-8", errors="replace")
     stderr = err_path.read_text(encoding="utf-8", errors="replace")
     ended = harnesses.classify(harness, code, stderr)
+    reply, detail = harnesses.reply_text(harness, stdout), ended.detail
+    stop = stop or ended.kind
+    if stop == "finished" and data["role"] == "auditor" and harnesses.verdict(reply) is None:
+        stop, detail = "no-answer", harnesses.no_answer(reply, stderr)
     data.update(
-        ended=time.time(), exit=code, stop=stop or ended.kind, reset=ended.reset,
-        reply=harnesses.reply_text(harness, stdout) or None,
+        ended=time.time(), exit=code, stop=stop, reset=ended.reset, detail=detail or None,
+        reply=reply or None,
     )
     if harness == "cursor":
         status = "completed" if data["stop"] == "finished" else "error"
