@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.4
+
+### Added
+
+- **Brain mode model selection**: `tasks.yaml` now supports a top-level `models:` mapping per harness and optional per-task `coder_model` / `auditor_model` overrides, and `./mem brain start` accepts `--model <id>`. Passes `--model` to `claude`, `codex exec`, `cursor-agent`, and `agy`, records the chosen model in run files, surfaces it in `status` / `wait` / `result` / `board`, and updates the `brain` skill to confirm model choices with the operator before starting workers.
+
+### Changed
+
+- **`./mem brain board`**: translated all terminal board UI labels, status strings, evidence sections, key hints, and help copy to English, and aligned task goal columns with consistent ID spacing.
+
 ## 0.7.3
 
 ### Added
