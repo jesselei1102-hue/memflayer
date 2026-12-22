@@ -134,8 +134,6 @@ If a session is not being recorded (a hook the harness has not trusted, or one t
 
 ## Brain mode
 
-*On `main`, not yet in a release.*
-
 With more than one agent set up in a workspace, one of them can run a sprint across the others. Say `/brain` in Claude Code, or "start brain mode" in any agent, and describe the work.
 
 <p align="center">

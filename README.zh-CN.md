@@ -139,8 +139,6 @@ memflayer setup ~/my-workspace --harness claude --goal "它是用来做什么的
 
 ## Brain 模式
 
-*已在 `main` 上，尚未发布到正式版本。*
-
 一个工作区里配置了不止一个 agent 时，可以让其中一个带着其他 agent 跑一个 sprint。在 Claude Code 里说 `/brain`，或在任何 agent 里说"开始 brain 模式"，再描述要做的事。
 
 <p align="center">
