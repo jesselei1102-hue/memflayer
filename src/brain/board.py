@@ -17,6 +17,7 @@ from collections.abc import Callable
 from brain.board_data import BoardSnapshot, TaskView, UsageCache, load_board
 from brain.board_figures import portrait
 from brain.board_screen import Screen, fit, palette_color, width, wrap
+from brain.board_stage import STAGE_H, STAGE_W, landscape, stage
 from brain.sprint import Sprint
 
 MARK: dict[str, str] = {
@@ -220,16 +221,30 @@ def _masthead(s: Screen, app: BoardApp, pad: int, compact: bool, live: bool) -> 
                 s.text(pip_start + i * 2, y, "━", "accent" if i < filled else "edge")
 
 
+def _roomy(app: BoardApp, cols: int, rows: int, area: int) -> bool:
+    """True when four full-size figures fit; an open detail view keeps the room for evidence."""
+    return not app.detail and rows >= 30 and area // 4 >= STAGE_W
+
+
 def _desks(s: Screen, app: BoardApp, pad: int, compact: bool) -> int:
     y = 2 if compact else 4
     area = s.cols - pad * 2
+    big = _roomy(app, s.cols, s.rows, area)
+    tall = STAGE_H // 2 if big else 6
+    if big:
+        y = 1 if compact else 3
+        for j, line in enumerate(landscape(area, tall, app.frame)):
+            for i, ch in enumerate(line):
+                if ch != " ":
+                    s.text(pad + i, y + j, ch, "scene")
     for i, desk in enumerate(app.snapshot.desks):
         left = pad + area * i // 4
         end = pad + area * (i + 1) // 4
         cx = (left + end) // 2
         job = desk.job
         job_col = palette_color(s.p, job)
-        pixels = portrait(desk.name, job, app.frame, job_col, s.p)
+        figure = stage if big else portrait
+        pixels = figure(desk.name, job, app.frame, job_col, s.p)
         if end - left < 21:
             pixels = [line[1:13] for line in pixels]
             if end - left >= 19:
@@ -246,11 +261,11 @@ def _desks(s: Screen, app: BoardApp, pad: int, compact: bool) -> int:
                     icon = lines[j - 2] if 2 <= j < len(lines) + 2 else "..."
                     row.extend([None, *[job_col if ch == "#" else None for ch in icon]])
         s.pixels(cx - len(pixels[0]) // 2, y, pixels)
-        if i and end - left >= 27:
+        if i and end - left >= 27 and not big:
             for j in range(y + 1, y + 7):
                 s.text(left, j, "│", "line")
         desk_w = max(8, end - left - 2)
-        s.center(cx, y + 6, fit(desk.name, desk_w), "text", True)
+        s.center(cx, y + tall, fit(desk.name, desk_w), "text", True)
         status_txt = f"{MARK[job]} {desk.label}"
         suffix = ""
         if desk.task is not None:
@@ -260,11 +275,11 @@ def _desks(s: Screen, app: BoardApp, pad: int, compact: bool) -> int:
                 suffix = "  " + fit(raw_suffix.lstrip(), avail_suffix - 2)
         combined_w = min(desk_w, width(status_txt) + width(suffix))
         tx = max(left + 1, cx - combined_w // 2)
-        tx = s.text(tx, y + 7, status_txt, job, True, limit=desk_w)
+        tx = s.text(tx, y + tall + 1, status_txt, job, True, limit=desk_w)
         if suffix and tx < end - 1:
-            s.text(tx, y + 7, suffix, "dim", limit=max(0, end - 1 - tx))
-        s.hit.append((left, y, end - left, 8, str(i + 1)))
-    return y + 8
+            s.text(tx, y + tall + 1, suffix, "dim", limit=max(0, end - 1 - tx))
+        s.hit.append((left, y, end - left, tall + 2, str(i + 1)))
+    return y + tall + 2
 
 
 def _tasklist(s: Screen, app: BoardApp, x: int, y: int, w: int, end: int) -> None:
@@ -553,9 +568,10 @@ def render(app: BoardApp, cols: int, rows: int, *, live: bool = True) -> Screen:
     compact = rows < 35
     _masthead(s, app, pad, compact, live)
     h = _desks(s, app, pad, compact)
-    line = h if compact else h + 1
+    big = _roomy(app, cols, rows, cols - pad * 2)
+    line = h if compact or big else h + 1
     s.text(pad, line, "─" * (cols - pad * 2), "line")
-    start = line + (1 if compact else 2)
+    start = line + (1 if compact or (big and rows < 42) else 2)
     end = rows - (3 if rows >= 32 else 2 if rows >= 26 else 1)
     area = cols - 2 * pad
 

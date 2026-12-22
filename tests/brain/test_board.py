@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import select
 import struct
 import subprocess
@@ -21,6 +22,7 @@ from brain.board import BoardApp, process, render
 from brain.board_data import UsageCache, load_board
 from brain.board_figures import NAMES, portrait
 from brain.board_screen import DARK, LIGHT, width
+from brain.board_stage import BODIES, STAGE_H, STAGE_W, stage
 from brain.sprint import Sprint, write_json
 
 
@@ -270,6 +272,38 @@ def test_sprites_animate_across_jobs_and_themes() -> None:
                 frames = [portrait(name, job, n, palette[job], palette) for n in range(40)]  # type: ignore[literal-required]
                 assert any(f != frames[0] for f in frames)
                 assert all(len(row) == 20 for f in frames for row in f)
+
+
+def test_full_size_figures_animate_and_stay_on_stage() -> None:
+    assert tuple(BODIES) == NAMES
+    for name in NAMES:
+        for palette in (DARK, LIGHT):
+            looks = []
+            for job in ("code", "audit", "wait", "fail", "idle", "done"):
+                color = palette[job]  # type: ignore[literal-required]
+                frames = [stage(name, job, n, color, palette) for n in range(160)]
+                assert any(f != frames[0] for f in frames)
+                for grid in frames:
+                    assert len(grid) == STAGE_H and all(len(row) == STAGE_W for row in grid)
+                    inks = {c for row in grid for c in row if c}
+                    assert all(re.fullmatch(r"[0-9a-f]{6}", c) for c in inks)
+                looks.append(frames[0])
+            # Every job must be recognisable from the figure, not only from its label.
+            assert all(a != b for i, a in enumerate(looks) for b in looks[:i])
+
+
+def test_large_figures_only_where_the_task_list_still_fits(sprint: Sprint) -> None:
+    app = BoardApp(load_board(sprint))
+    braille = re.compile("[\u2801-\u28ff]")
+    for cols, rows, big in (
+        (80, 24, False), (120, 29, False), (110, 40, False),
+        (120, 30, True), (120, 36, True), (170, 50, True),
+    ):
+        plain = render(app, cols, rows).plain()
+        assert bool(braille.search(plain)) is big
+        assert "All 1" in plain and "q quit" in plain
+    app.key("\r")  # Reading evidence: the figures step back to the small set.
+    assert not braille.search(render(app, 120, 36).plain())
 
 
 def test_keyboard_mouse_and_cli_dump(sprint: Sprint, capsys: pytest.CaptureFixture[str]) -> None:

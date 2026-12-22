@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **`./mem brain board`**: redrew the harness figures at 28 x 22 pixels for terminals of at least 120 x 30. Each harness has a shaded body and wears or holds something for its job (headphones and laptop, hat and magnifier, beanie and mug, broken laptop, nightcap, sunglasses), over a dithered night landscape. Smaller terminals and the open detail view keep the small figures.
+
 ## 0.7.4
 
 ### Added

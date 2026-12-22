@@ -16,6 +16,7 @@ class Palette(TypedDict):
     dim: str
     faint: str
     line: str
+    scene: str
     edge: str
     shadow: str
     focus: str
@@ -35,6 +36,7 @@ DARK: Palette = {
     "dim": "aaaca8",
     "faint": "8a8e89",
     "line": "353836",
+    "scene": "474b47",
     "edge": "60645f",
     "shadow": "383c38",
     "focus": "292f24",
@@ -54,6 +56,7 @@ LIGHT: Palette = {
     "dim": "50594e",
     "faint": "686e64",
     "line": "ced1c7",
+    "scene": "c9ccc0",
     "edge": "979f94",
     "shadow": "c5c9bf",
     "focus": "e2eece",
