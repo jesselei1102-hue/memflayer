@@ -447,12 +447,12 @@ def _pipeline(
     # so evidence lines remain reachable instead of getting clipped to zero rows.
     if expanded and available < 14:
         scroll_lines: list[tuple[str, str, bool]] = []
-        for i, (stage, owner) in enumerate(steps):
+        for i, (step_name, owner) in enumerate(steps):
             done, now = i < step, i == step
             color = "done" if done else job if now else "faint"
             icon = "✓" if done else MARK[job] if now else "○"
             outcome = "done" if done else task.status.label if now else "—"
-            scroll_lines.append((f" {icon}  {stage:<5} {owner}  ·  {outcome}", color, now))
+            scroll_lines.append((f" {icon}  {step_name:<5} {owner}  ·  {outcome}", color, now))
         if task.note:
             for ln in wrap(task.note, w):
                 scroll_lines.append((ln, "fail", False))
@@ -473,7 +473,7 @@ def _pipeline(
 
     gap = 1 if expanded else (3 if available >= 26 else 2 if available >= 13 else 1)
     row = y + (2 if expanded else (3 if available >= 16 else 2))
-    for i, (stage, owner) in enumerate(steps):
+    for i, (step_name, owner) in enumerate(steps):
         if row >= end:
             break
         done, now = i < step, i == step
@@ -483,7 +483,7 @@ def _pipeline(
         if i < 3:
             for dy in range(1, gap):
                 s.text(x + 1, row + dy, "│", "done" if done else "line")
-        s.text(x + 5, row, stage, "text" if now else "dim", now)
+        s.text(x + 5, row, step_name, "text" if now else "dim", now)
         s.text(x + 13, row, owner, "text" if now else "dim", now, limit=max(6, w - 24))
         outcome = "done" if done else task.status.label if now else "—"
         s.text(x + w - width(outcome), row, outcome, color, now)
