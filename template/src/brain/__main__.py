@@ -9,6 +9,8 @@ import argparse
 import sys
 from pathlib import Path
 
+from brain.board import run_board
+from brain.board_data import resolve_board_sprint
 from brain.folders import NotWiredError, codex_needs
 from brain.gate import gate
 from brain.git import GitError
@@ -40,13 +42,24 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
     follow = sub.add_parser("wait", help="wait for a run to end, then act: gate, verdict")
     follow.add_argument("--timeout", type=float, default=240, help="seconds (default 240)")
     overview = sub.add_parser("status", help="tasks, runs, and tokens per harness")
+    board_cmd = sub.add_parser("board", help="interactive read-only sprint board in terminal")
+    board_cmd.add_argument("--light", action="store_true", help="use light theme")
+    board_cmd.add_argument("--still", action="store_true", help="disable sprite animation")
+    board_cmd.add_argument(
+        "--dump", action="store_true", help="print one plain-text frame and exit"
+    )
+    board_cmd.add_argument("--cols", type=int, default=120, help="columns for --dump")
+    board_cmd.add_argument("--rows", type=int, default=36, help="rows for --dump")
+    board_cmd.add_argument(
+        "--refresh", type=float, default=2.0, help="seconds between disk reloads (default 2.0)"
+    )
     show = sub.add_parser("result", help="a task's last coder reply, gate result and audit")
     show.add_argument("task")
     halt = sub.add_parser("stop", help="stop the live runs of a task, or of the sprint")
     halt.add_argument("task", nargs="?")
     join = sub.add_parser("merge", help="merge a task that passed into the sprint branch")
     join.add_argument("task")
-    for command in (check, go, follow, overview, show, halt, join):
+    for command in (check, go, follow, overview, board_cmd, show, halt, join):
         command.add_argument("--sprint", help="the sprint's topic (default: the newest sprint)")
     args = parser.parse_args(argv)
     here = (workspace or Path(".")).resolve()
@@ -85,6 +98,16 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
         if args.command == "status":
             sys.stdout.write(status(current_sprint(here, args.sprint)))
             return 0
+        if args.command == "board":
+            return run_board(
+                resolve_board_sprint(here, args.sprint),
+                light=args.light,
+                still=args.still,
+                dump=args.dump,
+                cols=args.cols,
+                rows=args.rows,
+                refresh_s=args.refresh,
+            )
         if args.command == "result":
             sys.stdout.write(result(current_sprint(here, args.sprint), args.task))
             return 0

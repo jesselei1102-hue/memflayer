@@ -37,7 +37,7 @@ Use when the operator asks for brain mode (`/brain`, "start brain mode", "run th
 - Out of usage: start the backup (`--harness <backup>`). The new coder continues on the same task branch from what the first one left. A coder that is still running must be stopped first (`./mem brain stop <task>`).
 - Two failures make a task a hard case. Look at it yourself: fix the plan, the acceptance checks, or the code, or ask the operator. `--force` sends it to a worker again.
 - After an audit PASS: `./mem brain merge <task>`. Only the commit the gate tested merges; a branch that moved after its gate needs the gate and the audit again. A conflict goes back to the coder with `--note "merge brain/<slug> into your branch and resolve the conflicts"`.
-- `./mem brain status` shows every task and the tokens per harness. `./mem brain stop [task]` stops runs.
+- `./mem brain status` shows every task and the tokens per harness. `./mem brain board` opens a read-only interactive terminal view for the operator. `./mem brain stop [task]` stops runs.
 
 ## 3. Memory
 

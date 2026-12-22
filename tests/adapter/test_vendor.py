@@ -159,7 +159,7 @@ def test_vendored_packages_import_only_stdlib_and_yaml(package: str) -> None:
         "math", "pathlib", "re", "sys", "typing", "argparse", "shutil", "tomllib", "filecmp",
         "subprocess", "contextlib", "ast", "csv", "os", "time", "unicodedata", "html", "importlib",
         "io", "shlex", "tempfile", "signal",
-        "fcntl", "msvcrt", "functools", "contextvars",
+        "fcntl", "msvcrt", "functools", "contextvars", "select", "termios", "tty",
         *VENDORED_PACKAGES,
     }
     assert external <= {"yaml"}, f"{package} gained a dependency: {sorted(external)}"
