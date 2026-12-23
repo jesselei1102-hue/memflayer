@@ -16,6 +16,7 @@ import yaml
 
 from brain import runner
 from brain.gate import gate
+from brain.harnesses import no_answer, verdict
 from brain.sprint import (
     Sprint,
     SprintError,
@@ -44,22 +45,9 @@ def describe_stop(run: dict[str, Any]) -> str:
         return f"failed (exit {run.get('exit')})"
     if stop == "timed-out":
         return "timed out"
+    if stop == "no-answer":
+        return "failed (no answer)"
     return str(stop or ("working" if runner.alive(run) else "lost (no end recorded)"))
-
-
-_VERDICT = re.compile(r"^[\s*#`_]*(PASS|FAIL)[\s*`_.:]*$")
-_GLUED = re.compile(r"[.!?]\**(PASS|FAIL)\**$")
-
-
-def verdict(reply: str) -> str | None:
-    """PASS or FAIL from the reply's first non-empty line; None when it is neither.
-
-    The line is the verdict alone, or ends with it right after a sentence: Cursor's JSON
-    result joins the agent's opening remark to the verdict ("…artifacts.PASS").
-    """
-    first = next((line for line in reply.splitlines() if line.strip()), "")
-    found = _VERDICT.match(first) or _GLUED.search(first)
-    return found.group(1) if found else None
 
 
 def _worker_label(run: dict[str, Any]) -> str:
@@ -76,6 +64,9 @@ def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
     # Claim inside the same target lock as the action, including concurrent wait commands.
     write_json(_seen_path(sprint), sorted(seen | {run["run"]}))
     task_id, role = str(run.get("task")), str(run.get("role"))
+    reply = str(run.get("reply") or "")
+    if role == "auditor" and run.get("stop") == "finished" and verdict(reply) is None:
+        run = {**run, "stop": "no-answer", "detail": no_answer(reply, "")}  # an older run file
     lines = [f"{run['run']} ({_worker_label(run)}): {describe_stop(run)}"]
     try:
         task = find_task(sprint, task_id)
@@ -84,6 +75,10 @@ def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
     if run.get("stop") == "out-of-usage" and task.get("backup"):
         backup = f"./mem brain start {task_id} --role {role} --harness {task['backup']}"
         lines.append(f"  backup: `{backup}`")
+    if run.get("stop") == "no-answer":
+        lines.append(f"audit {task_id}: no answer: {run.get('detail')}")
+        lines.append(f"  the run failed, not the task; next: `./mem brain start {task_id} "
+                     f"--role auditor`, with `--harness <another>` if it fails again")
     if run.get("stop") != "finished":
         return lines
     if role == "coder":
@@ -108,23 +103,18 @@ def _act(sprint: Sprint, run: dict[str, Any]) -> list[str]:
                 or not receipt.get("commit") or receipt["commit"] != checked.get("commit")
                 or receipt["commit"] != task_head(sprint, task_id)):
             return [*lines, f"audit {task_id}: stale result ignored; gate and audit again"]
-        reply = str(run.get("reply") or "")
         (sprint.folder / "audits").mkdir(parents=True, exist_ok=True)
         (sprint.folder / "audits" / f"{task_id}.md").write_text(reply + "\n", encoding="utf-8")
-        found = verdict(reply)
-        if found == "PASS":
+        if verdict(reply) == "PASS":
             write_json(path, {**receipt, "passed": True})
             set_state(sprint, task_id, "passed")
             lines.append(f"audit {task_id}: PASS; next: `./mem brain merge {task_id}`")
-        elif found == "FAIL":
+        else:
             set_state(sprint, task_id, "audit-failed")
             count = add_failure(sprint, task_id)
             lines.append(
                 f"audit {task_id}: FAIL ({count} failures); reasons in audits/{task_id}.md"
             )
-        else:
-            set_state(sprint, task_id, "hard", force=True)
-            lines.append(f"audit {task_id}: no PASS or FAIL line; now a hard case for the brain")
     return lines
 
 

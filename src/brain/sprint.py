@@ -31,6 +31,7 @@ RETRY_LIMIT = 2
 """Failures (gate, audit or merge conflict) after which a task is a hard case for the brain."""
 
 _TASK_ID = re.compile(r"^[A-Za-z0-9-]+$")
+_EFFORT = re.compile(r"^[a-z]+$")
 
 
 class SprintError(Exception):
@@ -100,7 +101,8 @@ def exclusive(
 
 def _skeleton(topic: str, target: Path) -> str:
     return yaml.safe_dump(
-        {"topic": topic, "target": str(target), "setup": "", "test": "", "models": {}, "tasks": []},
+        {"topic": topic, "target": str(target), "setup": "", "test": "", "models": {},
+         "effort": {}, "tasks": []},
         sort_keys=False, allow_unicode=True,
     )
 
@@ -174,6 +176,25 @@ def _check_model(value: Any, where: str) -> str | None:
     return cleaned
 
 
+def _check_effort(raw: Any) -> dict[str, str]:
+    """`effort:` as harness to level. The levels differ per harness; its CLI checks them."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise SprintError("tasks.yaml: effort must be a mapping of harness to level")
+    for key, value in raw.items():
+        if key not in HARNESSES:
+            raise SprintError(
+                f"tasks.yaml: effort: unknown harness {key} (use {', '.join(HARNESSES)})")
+        if value is not None and not (isinstance(value, str) and _EFFORT.match(value)):
+            raise SprintError(f"tasks.yaml: effort.{key} must be a level such as high")
+        if key == "cursor" and value:
+            raise SprintError(
+                "tasks.yaml: effort.cursor: Cursor takes the effort in its model name; remove this "
+                f"and set models.cursor to '<model>[effort={value}]'")
+    return {str(key): value for key, value in raw.items() if value}
+
+
 def load_tasks(sprint: Sprint) -> dict[str, Any]:
     """tasks.yaml, checked. Every error names the task and the field."""
     data = yaml.safe_load((sprint.folder / "tasks.yaml").read_text(encoding="utf-8")) or {}
@@ -194,6 +215,7 @@ def load_tasks(sprint: Sprint) -> dict[str, Any]:
             if cleaned is not None:
                 models[str(key)] = cleaned
     data["models"] = models
+    data["effort"] = _check_effort(data.get("effort"))
     tasks = data.get("tasks") or []
     if not isinstance(tasks, list):
         raise SprintError("tasks.yaml: tasks must be a list")

@@ -1,6 +1,7 @@
 """start: send a task to a coder or an auditor, in the background.
 
-One writer per folder: a coder folder with a live run takes no second one. A coder that
+One writer per folder: a coder folder with a live run takes no second one, and none while an
+auditor reads it. A coder that
 stopped with work left (out of usage, timed out) hands it over: its folder commits what it
 left and lets go of the task branch, and the next coder continues on that branch.
 """
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from brain import folders, git, harnesses, prompts, runner
+from brain.gate import run_setup
 from brain.roster import cli_path, wired
 from brain.sprint import (
     Sprint,
@@ -69,6 +71,23 @@ def _check_owner(sprint: Sprint, folder: Path, task_id: str) -> None:
         raise StartRefusedError(f"{folder.name} is reserved; wait for {owner['path']} first")
 
 
+def _open_for_audit(sprint: Sprint, folder: Path, task_id: str,
+                    live: list[dict[str, Any]]) -> None:
+    """Make sure the coder folder holds this task's code: another task may have used it since."""
+    if any(str(r.get("folder")) == str(folder) for r in live):
+        run = next(r["run"] for r in live if str(r.get("folder")) == str(folder))
+        raise StartRefusedError(f"{folder.name} is busy with {run}, so the auditor would read "
+                                "another task's code; wait for it first")
+    branch = sprint.task_branch(task_id)
+    if git.current_branch(folder) == branch:
+        return
+    _check_owner(sprint, folder, task_id)
+    try:
+        folders.switch_task(folder, branch, sprint.branch)
+    except (folders.FolderBusyError, git.GitError) as error:
+        raise StartRefusedError(str(error)) from error
+
+
 @exclusive
 def start(
     sprint: Sprint,
@@ -99,6 +118,7 @@ def start(
             raise StartRefusedError(f"invalid model {model!r}")
         model = cleaned_model
     chosen_model = resolve_model(tasks_data, task, role, harness, override=model)
+    effort = tasks_data["effort"].get(harness)
     state = task_state(sprint, task_id)
     if state.get("state") == "hard" and not force:
         raise StartRefusedError(
@@ -118,6 +138,7 @@ def start(
     n = len(_task_runs(sprint, task_id, role)) + 1
     run = runner.run_id(task_id, role, n)
 
+    reads: Path | None = None
     if role == "coder":
         holding = [r for r in live if r.get("task") == task_id and r.get("role") == "coder"]
         if holding:
@@ -127,6 +148,12 @@ def start(
         folder = sprint.brain_root / f"{harness}-coder"
         if any(Path(str(r.get("folder"))) == folder for r in live):
             raise StartRefusedError(f"{folder.name} is busy with a live run; one writer per folder")
+        readers = [r for r in live if r.get("role") == "auditor"
+                   and (r.get("task") == task_id or r.get("reads") == str(folder))]
+        if readers:
+            raise StartRefusedError(
+                f"auditor run {readers[0]['run']} is still reading this code; wait for it, or stop "
+                f"it with `./mem brain stop {readers[0]['task']}`")
         _check_owner(sprint, folder, task_id)
         if folder.exists() and not git.belongs_to(sprint.target, folder):
             raise StartRefusedError(f"{folder} is not a worktree of {sprint.target}")
@@ -136,7 +163,10 @@ def start(
             folders.switch_task(folder, sprint.task_branch(task_id), sprint.branch)
         except (folders.FolderBusyError, git.GitError) as error:
             raise StartRefusedError(str(error)) from error
-        text = prompts.coder(task, sprint, note=note, round_n=n)
+        # Here, not only at the gate: a coder's sandbox may have no network to install packages.
+        setup = str(task.get("setup") or tasks_data.get("setup") or "").strip()
+        text = prompts.coder(task, sprint, note=note, round_n=n,
+                             setup_failure=run_setup(folder, setup))
         cwd = folder
         new_state = "coding"
     else:
@@ -159,14 +189,16 @@ def start(
                                f"`./mem brain gate {task_id}` again before the audit")
         if any(r.get("task") == task_id and r.get("role") == "auditor" for r in live):
             raise StartRefusedError(f"task {task_id} already has a live auditor")
-        text = prompts.auditor(task, sprint, diff_path, gate_path, Path(str(result["folder"])))
+        reads = Path(str(result["folder"]))
+        _open_for_audit(sprint, reads, task_id, live)
+        text = prompts.auditor(task, sprint, diff_path, gate_path, reads, harness=harness)
         cwd = sprint.workspace
         new_state = "auditing"
 
     marked = harnesses.mark(text, topic=sprint.topic, run_id=run)
     argv = command(
         harness, role, marked, folder=cwd, main=sprint.workspace, target=sprint.target,
-        model=chosen_model,
+        model=chosen_model, effort=effort, reads=reads,
     )
     receipt = sprint.folder / "audits" / f"{task_id}.json"
     if role == "auditor":
@@ -179,6 +211,6 @@ def start(
     set_state(sprint, task_id, new_state, force=force)
     runner.spawn(
         sprint, run, argv, cwd, time_limit_min=time_limit_min,
-        harness=harness, model=chosen_model,
+        harness=harness, model=chosen_model, effort=effort, reads=reads,
     )
     return run

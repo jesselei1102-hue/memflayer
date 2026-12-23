@@ -76,7 +76,7 @@ def test_merge_refused_when_branch_moved_after_the_gate(sprint) -> None:
 def test_echoed_gate_result_is_not_a_verdict() -> None:
     assert bs.verdict("Gate result: PASS\n\nFAIL: x is 3") is None
     assert bs.verdict("The gate says PASS\nFAIL") is None
-    assert bs.verdict("…the sprint artifacts.PASS\nreasons") == "PASS"
+    assert bs.verdict("…the sprint artifacts.PASS\nreasons") is None
 
 
 # Important 5: wait never acts on one run twice.

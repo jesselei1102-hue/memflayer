@@ -1,0 +1,1 @@
+{"type": "result", "subtype": "success", "is_error": false, "result": "PASS\n`sum.py` defines `add(a, b)`, which returns `a + b`, so it returns the sum as `rule.txt` requires.", "stop_reason": "end_turn"}

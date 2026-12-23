@@ -150,7 +150,7 @@ Follow the sprint live with `./mem brain board` (demo tasks shown): each figure 
 
 You talk only to the brain. A coder that runs out of usage hands its branch to the backup agent. Workers record into the same Journal and Memory as the brain, but their sessions are marked automatic: they never become your Facts. What a worker proposes waits for confirmation; the brain may confirm some of it, and `./mem memory review --confirmed-by brain` lists those for you to check. Nothing is pushed, and your main branch is never touched.
 
-`./mem brain status` shows every task and the tokens each agent used; `./mem brain stop` stops the workers. The full procedure is `skills/builtin/brain.md` in your workspace.
+`./mem brain status` shows every task and the tokens each agent used; `./mem brain stop` stops the workers. `./mem brain try-auditors` lets each auditor check a tiny example first, so you know before the sprint which ones work. The full procedure is `skills/builtin/brain.md` in your workspace.
 
 ## Why it exists
 
