@@ -14,7 +14,6 @@ from brain.sprint import SprintError, load_tasks
 @pytest.mark.parametrize(("harness", "flags"), [
     ("claude", ["--effort", "high"]),
     ("codex", ["-c", 'model_reasoning_effort="high"']),
-    ("cursor", ["--reasoning-effort", "high"]),
     ("antigravity", ["--effort", "high"]),
 ])
 def test_each_harness_gets_its_own_flag(harness, flags, role):
@@ -23,6 +22,17 @@ def test_each_harness_gets_its_own_flag(harness, flags, role):
     at = argv.index(flags[0])
     assert argv[at:at + 2] == flags
     assert [a for a in argv if a not in flags] == command(harness, role, "prompt", **where)
+
+
+def test_cursor_has_no_effort_option_so_its_model_name_is_named_instead(bench):
+    """`cursor-agent --reasoning-effort` is an unknown option: every run would fail."""
+    bench.write_tasks(effort={"cursor": "high"})
+    with pytest.raises(SprintError, match=r"models\.cursor to '<model>\[effort=high\]'"):
+        load_tasks(bench.sprint)
+    bench.write_tasks(effort={"cursor": None}, models={"cursor": "some-model[effort=high]"})
+    argv = command("cursor", "auditor", "p", folder=Path("f"), main=Path("m"), target=Path("t"),
+                   model=load_tasks(bench.sprint)["models"]["cursor"])
+    assert argv[argv.index("--model") + 1] == "some-model[effort=high]"
 
 
 def test_the_sprint_setting_reaches_the_worker_and_its_record(bench):

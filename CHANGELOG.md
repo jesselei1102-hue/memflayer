@@ -5,7 +5,7 @@
 ### Added
 
 - **`./mem brain try-auditors`**: each auditor in `tasks.yaml` checks a tiny example with a planted fault before the sprint relies on it, one short run each. Starting a coder warns when its auditor has not passed.
-- `tasks.yaml` takes an `effort:` mapping per harness, next to `models:`.
+- `tasks.yaml` takes an `effort:` mapping for Claude, Codex and Antigravity, next to `models:`. Cursor has no option for it and takes it in its model name: `<model>[effort=high]`.
 
 ### Changed
 

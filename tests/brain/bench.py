@@ -35,11 +35,11 @@ class Bench:
         self.replies = {}
         self.write_tasks()
 
-    def write_tasks(self, ids=("1", "2"), **top):
+    def write_tasks(self, ids=("1", "2"), auditor="cursor", **top):
         import yaml
 
         tasks = [{"id": i, "goal": "g", "acceptance": ["a"], "coder": "codex",
-                  "auditor": "cursor"} for i in ids]
+                  "auditor": auditor} for i in ids]
         data = {"topic": "tiny", "target": str(self.workspace), "test": "true", **top,
                 "tasks": tasks}
         (self.sprint.folder / "tasks.yaml").write_text(yaml.safe_dump(data))

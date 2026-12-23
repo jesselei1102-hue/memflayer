@@ -1,8 +1,8 @@
 """Harness profiles: how each CLI runs a worker headless, and how its run ended.
 
 Flags checked with `--help` on macOS, 2026-12-22 (claude, codex exec, cursor-agent, agy).
-All four accept `--model <model>` when a sprint or run specifies a model, and each has its
-own way to set the model's effort.
+All four accept `--model <model>` when a sprint or run specifies a model. Each but Cursor also
+takes an effort; Cursor has no option for it, only its model name: `<model>[effort=high]`.
 
 Coder profiles may edit the worker folder and run commands; none may push:
 - claude: `--permission-mode acceptEdits`, Bash allowed, `Bash(git push:*)` denied. The prompt
@@ -41,9 +41,11 @@ def mark(prompt: str, *, topic: str, run_id: str) -> str:
 
 def _effort_args(harness: str, effort: str) -> list[str]:
     """Codex has no flag for it: `-c` is the way its own help names (0.179)."""
+    if harness == "cursor":
+        raise ValueError("cursor-agent has no effort option; it belongs in the model name")
     if harness == "codex":
         return ["-c", f'model_reasoning_effort="{effort}"']
-    return ["--reasoning-effort" if harness == "cursor" else "--effort", effort]
+    return ["--effort", effort]
 
 
 def _agy_may_read(folder: Path) -> list[str]:

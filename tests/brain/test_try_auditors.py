@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -65,9 +66,10 @@ def test_the_code_lies_beside_the_project_as_in_a_real_audit(bench, tried):
 
 
 def test_it_uses_the_sprint_model_and_effort_and_runs_each_checker_once(bench, tried):
-    bench.write_tasks(models={"cursor": "grok-4.7"}, effort={"cursor": "high"})
-    _ok, lines = tried({"out": cursor_says(FOUND)})
-    assert lines == ["cursor/grok-4.7 (high): ready (found the planted fault)"]
+    bench.write_tasks(auditor="claude", models={"claude": "sonnet"}, effort={"claude": "high"})
+    bench.replies["claude", "auditor"] = {"out": json.dumps({"result": FOUND})}
+    _ok, lines = tried({})
+    assert lines == ["claude/sonnet (high): ready (found the planted fault)"]
 
 
 def test_it_leaves_the_sprint_runs_alone(bench, tried):

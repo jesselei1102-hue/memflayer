@@ -188,6 +188,10 @@ def _check_effort(raw: Any) -> dict[str, str]:
                 f"tasks.yaml: effort: unknown harness {key} (use {', '.join(HARNESSES)})")
         if value is not None and not (isinstance(value, str) and _EFFORT.match(value)):
             raise SprintError(f"tasks.yaml: effort.{key} must be a level such as high")
+        if key == "cursor" and value:
+            raise SprintError(
+                "tasks.yaml: effort.cursor: Cursor takes the effort in its model name; remove this "
+                f"and set models.cursor to '<model>[effort={value}]'")
     return {str(key): value for key, value in raw.items() if value}
 
 
