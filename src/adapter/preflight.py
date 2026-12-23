@@ -33,6 +33,7 @@ from adapter.codex import (
 )
 from adapter.codex import HOOK_EVENTS as CODEX_EVENTS
 from adapter.cursor import HOOK_EVENTS as CURSOR_EVENTS
+from adapter.qoder import REGISTRATIONS as QODER_REGISTRATIONS
 from adapter.operator_files import MARKDOWN, block_body, runs_trace_hook
 from adapter.vendor import (
     VENDORED_PACKAGES,
@@ -94,6 +95,7 @@ _HOOK_CONFIGS: tuple[tuple[str, Path], ...] = (
     ("codex", Path(".codex") / "hooks.json"),
     ("claude", Path(".claude") / "settings.json"),
     ("antigravity", Path(".agents") / "hooks.json"),
+    ("qoder", Path(".qoder") / "hooks.json"),
 )
 
 
@@ -560,13 +562,14 @@ def _check_hook_events(workspace: Path, *, strict: bool = False) -> Check:
         ("codex", ".codex/hooks.json", [(name, None) for name in CODEX_EVENTS]),
         ("claude", ".claude/settings.json", list(CLAUDE_REGISTRATIONS)),
         ("antigravity", ".agents/hooks.json", list(ANTIGRAVITY_REGISTRATIONS)),
+        ("qoder", ".qoder/hooks.json", list(QODER_REGISTRATIONS)),
     ):
         path = workspace / config
         if not path.is_file():
             continue
         present = _wired_events(
             path,
-            matchers=harness in {"claude", "antigravity"},
+            matchers=harness in {"claude", "antigravity", "qoder"},
             harness=harness,
         )
         if present is None:

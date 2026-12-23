@@ -10,6 +10,7 @@ from adapter.antigravity import materialize_antigravity
 from adapter.claude import materialize_claude
 from adapter.codex import materialize_codex, write_agents_md
 from adapter.cursor import materialize_cursor
+from adapter.qoder import materialize_qoder
 from adapter.framework import FRAMEWORK_ROOT
 from adapter.goal import GOAL, ROLE, write_goal
 from adapter.operator_files import RefusedError, harness_problems, merge_gitignore, path_problem
@@ -17,7 +18,7 @@ from adapter.vendor import STAMP_NAME, mark_launchers_executable, write_stamp
 
 _TEMPLATE = FRAMEWORK_ROOT / "template"
 _NOT_COPIED = ("__pycache__", ".DS_Store")
-HOOKED = ("cursor", "codex", "claude", "antigravity")
+HOOKED = ("cursor", "codex", "claude", "antigravity", "qoder")
 """The harnesses memflayer has a hook adapter for: their sessions are recorded."""
 RULES_ONLY = "other"
 """Any other agent that reads `AGENTS.md`: it gets the rules and no hooks."""
@@ -26,6 +27,7 @@ _MATERIALIZERS = {
     "codex": materialize_codex,
     "claude": materialize_claude,
     "antigravity": materialize_antigravity,
+    "qoder": materialize_qoder,
     RULES_ONLY: write_agents_md,
 }
 
