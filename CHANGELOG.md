@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.7
+
+### Changed
+
+- **`./mem brain board`** now pairs a live Kanban with a task map, an observed merge chart and animated pixel agents. Select a task to see its owner and stage. In narrow terminals, press **Tab** to switch panels.
+- Press **a** to see worker assignments, retries and reported subagents under the run that started them. Cards distinguish waiting for checks or a merge from work already in progress.
+
 ## 0.7.6
 
 ### Added
