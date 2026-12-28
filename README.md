@@ -137,10 +137,19 @@ If a session is not being recorded (a hook the harness has not trusted, or one t
 With more than one agent set up in a workspace, one of them can run a sprint across the others. Say `/brain` in Claude Code, or "start brain mode" in any agent, and describe the work.
 
 <p align="center">
-  <img src="docs/assets/brain-board.gif" width="860" alt="The brain mode board: Claude, Codex, Cursor and Antigravity as pixel figures that code, audit, wait and celebrate above the task list">
+  <img src="docs/assets/brain-board.gif" width="860" alt="Terminal software factory with task map, pixel agents, Kanban and worker assignments">
 </p>
 
-Follow the sprint live with `./mem brain board` (demo tasks shown): each figure acts out what its agent is doing.
+Run `./mem brain board` in a second terminal to follow the sprint. The read-only board opens on the newest sprint. From 110 columns, the task map and animated pixel agents sit beside **Todo → In progress → Done**. In a narrower terminal, press **Tab** to switch between panels. The animation above uses a sample sprint.
+
+- Use **← →** to change columns, **↑ ↓** to select a task, **b** to jump to blocked work and **f** to filter. Press **Enter** for checks, run history and failure details.
+- Each card identifies the owner and stage. Waiting for a gate, reviewing code, being ready to merge and actually merging have separate labels. Select a card or a square in the map to focus its workstation.
+- Press **a** or start with `./mem brain board --agents` to inspect each assignment, retry and reported subagent under its parent run.
+- **Space** pauses the display and automatic refresh. **r** reloads once. Press **?** for help or **q** to quit. Use `--sprint <topic>` for a specific sprint and `--dump` for one plain-text frame.
+
+The totals and task map cover the entire sprint, even while filtering cards. The subagent count includes finished children. The three-minute chart counts tasks the open board observed moving from in progress to merged. The merged total includes earlier completions.
+
+Subagent details depend on worker hooks. The sprint keeps the reported child ID, name, status and first line of the assignment in `_sprint/runs/<run>.children.jsonl`. A missing event leaves a gap. Older sprints still show the tasks and runs they recorded.
 
 1. **Plan.** The agent you are talking to, the brain, writes a plan and a task list. Each task gets acceptance checks written before any coding, a coder, an auditor on a different agent, and a backup. Nothing runs until you say yes.
 2. **Code.** Each coder works in the background, in a folder of its own beside your repo (`<repo>.brain/<agent>-coder`), on its own branch.

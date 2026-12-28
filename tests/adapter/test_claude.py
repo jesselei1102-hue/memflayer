@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from adapter.claude import materialize_claude, merge_hooks
+from adapter.claude import REGISTRATIONS, materialize_claude, merge_hooks
 from adapter.init import init_workspace
 from adapter.preflight import hook_command, hook_interpreter, run_preflight
 
@@ -49,6 +49,9 @@ def test_every_event_is_registered_with_the_documented_matchers(tmp_path: Path) 
         ("PostToolUse", "Edit|Write"),
         ("PostToolUse", "mcp__.*"),
         ("PostToolUse", "Bash"),
+        ("PostToolUse", "^(Agent|Task)$"),
+        ("SubagentStart", None),
+        ("SubagentStop", None),
         ("Stop", None),
     }
 
@@ -85,7 +88,7 @@ def test_rematerialising_replaces_rather_than_duplicates(tmp_path: Path) -> None
         for entry in group["hooks"]
         if HOOK in entry["command"]
     ]
-    assert len(ours) == 6
+    assert len(ours) == len(REGISTRATIONS)
 
 
 def test_settings_local_is_never_touched(tmp_path: Path) -> None:
@@ -244,7 +247,7 @@ def test_rematerializing_replaces_a_relative_hook_command(tmp_path: Path) -> Non
         for group in groups
         for entry in group["hooks"]
     ]
-    assert len(commands) == 6
+    assert len(commands) == len(REGISTRATIONS)
     assert all(" -c " in command and HOOK in command for command in commands)
     assert all("$CLAUDE_PROJECT_DIR" not in command for command in commands)
 
@@ -269,6 +272,6 @@ def test_rematerializing_replaces_claudes_project_dir_hook_command(tmp_path: Pat
         for group in groups
         for entry in group["hooks"]
     ]
-    assert len(commands) == 6
+    assert len(commands) == len(REGISTRATIONS)
     assert all(" -c " in command and HOOK in command for command in commands)
     assert all("$CLAUDE_PROJECT_DIR" not in command for command in commands)

@@ -216,6 +216,9 @@ def _worker_env(data: dict[str, Any]) -> dict[str, str]:
 
     env = {k: v for k, v in os.environ.items() if k not in CALLER_ENV}
     env["MEMFLAYER_WORKER"] = str(data["run"])
+    # Run ids are local to a sprint. Bind child hooks to this particular runner too.
+    env["MEMFLAYER_SPRINT"] = str(data["topic"])
+    env["MEMFLAYER_RUNNER_PID"] = str(data["pid"])
     if data.get("pythonpath"):
         env["PYTHONPATH"] = str(data["pythonpath"])
     else:

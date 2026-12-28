@@ -10,7 +10,6 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
-from functools import lru_cache
 
 from brain.board_screen import Palette, rgb
 
@@ -541,47 +540,3 @@ def stage(name: str, job: str, frame: int, color: str, palette: Palette) -> Grid
             hand = body.arm[0]
             _art(g, col, 18 + min(0, offset), (hand, body.arm[1]), ink)
     return g
-
-
-_DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
-_BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
-
-
-def _tree(x: float, y: float, foot: float, root: int, height: int) -> bool:
-    down = y - (foot - height)
-    tier = down % 5
-    return 0 <= down <= height and abs(x - root) <= 0.6 + tier * 0.75 + down * 0.16
-
-
-@lru_cache(maxsize=4)
-def _hills(cols: int, rows: int) -> tuple[tuple[int, ...], ...]:
-    """Dot masks for the still part of the scene, worked out once per terminal size."""
-    w, h = cols * 2, rows * 4
-    cells = [[0] * cols for _ in range(rows)]
-    trees = [(i * 37 + (i * i * 13) % 29, 9 + i * 7 % 6) for i in range(w // 37 + 1)]
-    for x in range(w):
-        far = h * 0.50 - 4.5 * math.sin(x / 17) - 3.0 * math.sin(x / 7.3 + 1)
-        near = h * 0.74 - 3.6 * math.sin(x / 26 + 2) - 1.6 * math.sin(x / 11)
-        for y in range(h):
-            if y >= near:
-                tone = max(0.3, 0.95 - (y - near) * 0.09)
-            elif any(_tree(x, y, near + 1, root, tall) for root, tall in trees):
-                tone = 0.75
-            elif y >= far:
-                tone = max(0.1, 0.62 - (y - far) * 0.075)
-            else:
-                tone = 0.0
-            if tone * 16 > _BAYER[y % 4][x % 4] + 0.5:
-                cells[y // 4][x // 2] |= _DOTS[y % 4][x % 2]
-    return tuple(tuple(line) for line in cells)
-
-
-def landscape(cols: int, rows: int, frame: int) -> list[str]:
-    """Dithered night hills in braille: two by four dots per cell, so it stays behind the cast."""
-    w, h = cols * 2, rows * 4
-    cells = [list(line) for line in _hills(cols, rows)]
-    for i in range(cols // 5):  # A few stars, each blinking on its own clock.
-        sx, sy = (i * 61 + 17) % w, (i * i * 7 + i * 3) % max(1, int(h * 0.36))
-        if (frame // 6 + i * 5) % 17 > 1:
-            cells[sy // 4][sx // 2] |= _DOTS[sy % 4][sx % 2]
-    return ["".join(chr(0x2800 + dots) if dots else " " for dots in line) for line in cells]

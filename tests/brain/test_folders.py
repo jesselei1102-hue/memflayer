@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 from tests.brain.test_sprint import _git, make_repo
 
 from adapter.antigravity import materialize_antigravity
+from adapter.claude import materialize_claude
 from adapter.codex import materialize_codex
 from adapter.cursor import materialize_cursor
 from adapter.init import init_workspace
@@ -125,3 +127,85 @@ def test_trust_of_the_target_repo_counts(sprint, tmp_path: Path) -> None:
     assert folders.codex_needs(sprint.brain_root, config=config) == {}
     config.write_text(f'[projects."{sprint.target}"]\ntrust_level = "trusted"\n', encoding="utf-8")
     assert folders.codex_needs(sprint.brain_root, config=config) == {folder: ["hooks"]}
+
+
+def _older_claude_settings(workspace: Path) -> str:
+    path = workspace / ".claude/settings.json"
+    previous = json.loads(path.read_text())
+    hooks = previous["hooks"]
+    del hooks["SubagentStart"], hooks["SubagentStop"]
+    hooks["PostToolUse"] = [
+        g for g in hooks["PostToolUse"] if g.get("matcher") != "^(Agent|Task)$"
+    ]
+    hooks["SubagentStart"] = [{"hooks": [{"type": "command", "command": "my-hook"}]}]
+    previous["permissions"] = {"allow": ["Bash(git *)"]}
+    text = json.dumps(previous)
+    path.write_text(text)
+    return text
+
+
+@pytest.mark.parametrize("tracked", [False, True])
+def test_reused_claude_worker_adds_only_missing_child_hooks(tmp_path: Path, tracked: bool) -> None:
+    workspace = tmp_path / "ws"
+    init_workspace(workspace, harness="claude")
+    previous = _older_claude_settings(workspace)
+    target = make_repo(tmp_path / "target")
+    if tracked:
+        (target / ".claude").mkdir()
+        (target / ".claude/settings.json").write_text(previous)
+        _git(target, "add", ".claude/settings.json")
+        _git(target, "commit", "-qm", "settings already tracked")
+    sprint = start_sprint(workspace, "Check", target)
+    worker = folders.prepare_folder(sprint, "claude")
+    path = worker / ".claude/settings.json"
+    assert path.read_text() == previous
+    materialize_claude(workspace)
+    source = workspace / ".claude/settings.json"
+    main = json.loads(source.read_text())
+    main["permissions"] = {"allow": ["Read"]}
+    main["hooks"]["SubagentStart"].append({"hooks": [{"command": "other"}]})
+    source.write_text(json.dumps(main))
+    (worker / "a.py").write_text("operator change")
+    before = _git(worker, "status", "--porcelain", "--untracked-files=all")
+
+    folders.prepare_folder(sprint, "claude")
+    result = json.loads(path.read_text())
+    assert result["permissions"] == json.loads(previous)["permissions"]
+    assert result["hooks"]["SubagentStart"] == main["hooks"]["SubagentStart"][:-1]
+    assert result["hooks"]["SubagentStop"] == main["hooks"]["SubagentStop"]
+    assert result["hooks"]["PostToolUse"] == main["hooks"]["PostToolUse"]
+    assert _git(worker, "status", "--porcelain", "--untracked-files=all") == before
+    assert "a.py" in before and "settings.json" not in before
+    result["hooks"]["SubagentStop"][-1]["hooks"][0]["timeout"] = 30
+    path.write_text(json.dumps(result))
+    mtime = path.stat().st_mtime_ns
+    folders.prepare_folder(sprint, "claude")
+    assert path.stat().st_mtime_ns == mtime
+
+
+@pytest.mark.parametrize("kind", ["missing", "corrupt", "unwired", "link", "other-command"])
+def test_reused_claude_worker_skips_unrelated_or_unsafe_settings(sprint, kind: str) -> None:
+    worker = folders.prepare_folder(sprint, "claude")
+    path = worker / ".claude/settings.json"
+    previous = _older_claude_settings(worker)
+    if kind == "missing":
+        path.unlink()
+    if kind == "corrupt":
+        path.write_text("{")
+    if kind == "unwired":
+        path.write_text('{"hooks": {"Stop": [{"hooks": [{"command":"custom"}]}]}}')
+    if kind == "link":
+        elsewhere = worker / "outside.json"
+        path.rename(elsewhere)
+        path.symlink_to(elsewhere)
+    if kind == "other-command":
+        source = sprint.workspace / ".claude/settings.json"
+        main = json.loads(source.read_text())
+        for event in ("SubagentStart", "SubagentStop", "PostToolUse"):
+            main["hooks"][event][-1]["hooks"][0]["command"] = "other"
+        source.write_text(json.dumps(main))
+    before = path.read_bytes() if path.exists() else None
+    folders.prepare_folder(sprint, "claude")
+    assert (path.read_bytes() if path.exists() else None) == before
+    if kind == "link":
+        assert path.is_symlink() and path.read_text() == previous

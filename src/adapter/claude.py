@@ -68,6 +68,9 @@ REGISTRATIONS: tuple[tuple[str, str | None], ...] = (
     ("PostToolUse", "Edit|Write"),
     ("PostToolUse", "mcp__.*"),
     ("PostToolUse", "Bash"),
+    ("PostToolUse", "^(Agent|Task)$"),
+    ("SubagentStart", None),
+    ("SubagentStop", None),
     ("Stop", None),
 )
 

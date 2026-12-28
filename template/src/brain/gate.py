@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Literal
 
 from brain import folders, git, runner
+from brain.activity import activity
 from brain.sprint import (
     Sprint,
     SprintError,
@@ -139,11 +140,11 @@ def gate(
     (sprint.folder / "diffs").mkdir(parents=True, exist_ok=True)
     (sprint.folder / "diffs" / f"{task_id}.diff").write_text(diff + "\n", encoding="utf-8")
 
-    failed = run_setup(folder, setup)
-    if failed is not None:
-        result = GateResult(False, "setup", failed)
-    else:
-        if not test:
+    with activity(sprint, task_id, "gate"):
+        failed = run_setup(folder, setup)
+        if failed is not None:
+            result = GateResult(False, "setup", failed)
+        elif not test:
             result = GateResult(False, "test", "no test command in tasks.yaml")
         else:
             code, output = _sh(test, folder)

@@ -46,7 +46,8 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
     follow = sub.add_parser("wait", help="wait for a run to end, then act: gate, verdict")
     follow.add_argument("--timeout", type=float, default=240, help="seconds (default 240)")
     overview = sub.add_parser("status", help="tasks, runs, and tokens per harness")
-    board_cmd = sub.add_parser("board", help="interactive read-only sprint board in terminal")
+    board_cmd = sub.add_parser("board", help="read-only software factory board and agent tree")
+    board_cmd.add_argument("--agents", action="store_true", help="open the agent tree first")
     board_cmd.add_argument("--light", action="store_true", help="use light theme")
     board_cmd.add_argument("--still", action="store_true", help="disable sprite animation")
     board_cmd.add_argument(
@@ -116,6 +117,7 @@ def main(argv: list[str] | None = None, *, workspace: Path | None = None) -> int
                 light=args.light,
                 still=args.still,
                 dump=args.dump,
+                agents=args.agents,
                 cols=args.cols,
                 rows=args.rows,
                 refresh_s=args.refresh,

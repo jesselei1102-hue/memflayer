@@ -45,6 +45,22 @@ def handle_event(payload: Mapping[str, Any], workspace_root: Path) -> Path | Non
     """
     raw_event = payload.get("hookEventName")
     payload = to_cursor_payload(payload)
+    event_name = payload.get("hook_event_name")
+    if os.environ.get("MEMFLAYER_WORKER"):
+        try:
+            from brain.board_children import capture_child
+
+            capture_child(workspace_root, payload)
+        except Exception as exc:
+            _breadcrumb(workspace_root, f"brain child: {type(exc).__name__}: {exc}")
+    # Claude child events can carry only the parent session id. They must
+    # neither stage a new turn nor close or overwrite the parent's Trace.
+    if event_name in ("SubagentStart", "subagentStart") or (
+        os.environ.get("MEMFLAYER_HARNESS") == "claude"
+        and (event_name == _SUBAGENT_STOP_EVENT
+             or (event_name == "PostToolUse" and payload.get("tool_name") in ("Agent", "Task")))
+    ):
+        return None
     run_id = payload.get("generation_id")
     if not run_id:
         _journal(payload, workspace_root)
@@ -53,7 +69,6 @@ def handle_event(payload: Mapping[str, Any], workspace_root: Path) -> Path | Non
     staging_dir.mkdir(parents=True, exist_ok=True)
     events_path = staging_dir / f"{run_id}.jsonl"
     meta_path = staging_dir / f"{run_id}.meta.json"
-    event_name = payload.get("hook_event_name")
 
     if raw_event == "PreInvocation" and _already_prompted(
         events_path, str(payload.get("prompt") or "")

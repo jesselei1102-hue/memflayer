@@ -73,8 +73,7 @@ def test_empty_sprint_renders_without_crashing(sprint: Sprint) -> None:
     _write_tasks(sprint, [])
     snap = load_board(sprint)
     assert snap.tasks == ()
-    assert len(snap.desks) == 4
-    assert all(d.job == "idle" for d in snap.desks)
+    assert snap.workers == ()
 
     app = BoardApp(snap)
     for key in ("j", "k", "l", "h", "1", "2", "Enter", "\r", "ESC", "r", "t", "p"):
@@ -213,10 +212,14 @@ def test_derives_all_sprint_states_and_coding_substates(
     assert snap.merged_count == 1
     assert snap.plan_approved == "not recorded"
 
-    # Codex owns S2 (code), S7 (audit), S6 (fail) -> desk picks active running job & reports extra
-    codex_desk = next(d for d in snap.desks if d.key == "codex")
-    assert codex_desk.job in ("code", "audit")
-    assert codex_desk.extra == 2
+    codex = [w for w in snap.workers if w.name == "Codex" and w.run]
+    assert {(w.task.id, w.role) for w in codex if w.job in ("code", "audit")} == {
+        ("S2", "coder"), ("S7", "auditor"),
+    }
+    assert any(w.task.id == "S6" and w.job == "done" for w in codex)
+    assert [t.lane for t in snap.tasks] == [0, 1, 2, 3, 1, 2, 3, 3, 4, 4, 2, 5]
+    assert by_id["S4"].owner == "Claude"
+    assert by_id["S9"].owner == "Brain"
 
     # Read-only guarantee: disk contents are byte-identical after loading and rendering
     app = BoardApp(snap)
@@ -257,12 +260,13 @@ def test_usage_cache_sums_traces_and_reloads_on_change(sprint: Sprint) -> None:
     assert snap2.tokens_summary == "120 in / 30 out"
 
 
-def test_all_merged_shows_done_desks(sprint: Sprint) -> None:
+def test_all_merged_shows_finished_worker(sprint: Sprint) -> None:
     _run_file(sprint, "A-coder-1", harness="claude")
     write_json(sprint.folder / "tasks-state.json", {"A": {"state": "merged", "failures": 0}})
     snap = load_board(sprint)
-    claude_desk = next(d for d in snap.desks if d.key == "claude")
-    assert claude_desk.job == "done" and claude_desk.task is not None and claude_desk.task.id == "A"
+    (worker,) = snap.workers
+    assert worker.job == "done" and worker.name == "Claude" and worker.task.id == "A"
+    assert "1/1 merged" in render(BoardApp(snap), 120, 36).plain()
 
 
 def test_sprites_animate_across_jobs_and_themes() -> None:
@@ -294,16 +298,27 @@ def test_full_size_figures_animate_and_stay_on_stage() -> None:
 
 def test_large_figures_only_where_the_task_list_still_fits(sprint: Sprint) -> None:
     app = BoardApp(load_board(sprint))
-    braille = re.compile("[\u2801-\u28ff]")
+    task = app.selected
+    assert task is not None
     for cols, rows, big in (
-        (80, 24, False), (120, 29, False), (110, 40, False),
-        (120, 30, True), (120, 36, True), (170, 50, True),
+        (80, 24, False),
+        (120, 29, False),
+        (110, 40, False),
+        (120, 30, False),
+        (120, 36, False),
+        (130, 36, True),
+        (170, 50, True),
     ):
-        plain = render(app, cols, rows).plain()
-        assert bool(braille.search(plain)) is big
+        screen = render(app, cols, rows)
+        plain = screen.plain()
+        # Both variants are live pixel artwork. The selectable station covers the art
+        # and its two text labels independently of the other hit targets for this task.
+        hits = [(w, h) for _, _, w, h, target in screen.hit if target == task and h > 5]
+        assert hits == ([(28, 13)] if big else [(20, 7)])
+        assert "▀" in plain and "Agent floor" in plain
         assert "All 1" in plain and "q quit" in plain
-    app.key("\r")  # Reading evidence: the figures step back to the small set.
-    assert not braille.search(render(app, 120, 36).plain())
+    app.key("\r")  # Reading evidence gives all rows to the selected task.
+    assert "Agent floor" not in render(app, 120, 36).plain()
 
 
 def test_keyboard_mouse_and_cli_dump(sprint: Sprint, capsys: pytest.CaptureFixture[str]) -> None:
@@ -324,13 +339,20 @@ def test_keyboard_mouse_and_cli_dump(sprint: Sprint, capsys: pytest.CaptureFixtu
     s = render(app, 120, 36)
     process(app, s, "\033[B")  # DOWN -> S2
     assert app.selected is not None and app.selected.id == "S2"
-    process(app, render(app, 120, 36), "\033[C")  # RIGHT -> next filter tab
+    process(app, render(app, 120, 36), "\033[C")  # RIGHT wraps back to Planned.
+    assert app.selected_id == "S1"
+    process(app, render(app, 120, 36), "\t")  # Tab cycles filters.
     assert app.tab != 0
     process(app, render(app, 120, 36), "\033")  # ESC -> clear filter
     assert app.tab == 0
-    # Click desk 2 (Codex -> S2)
-    process(app, render(app, 120, 36), "\033[<0;45;6M")
-    assert app.selected is not None and app.selected.id == "S2"
+    # Click anywhere on S2's card and again to read its evidence.
+    screen = render(app, 120, 36)
+    x, y, *_ = next(hit for hit in screen.hit if hit[-1] == app.cards[-1])
+    process(app, screen, f"\033[<0;{x+2};{y+2}M")
+    assert app.selected_id == "S2"
+    app.mouse((0, x, y), screen)
+    assert app.detail
+    app.key("ESC")
     # Ansi diff returns clean string
     s1 = render(app, 120, 36)
     app.frame += 1
@@ -530,7 +552,7 @@ def test_malformed_tasks_yaml_and_traces_and_state_degrade_safely(
     assert "Cannot parse" in capsys.readouterr().out
 
 
-def test_min_height_detail_scrolls_to_evidence_and_long_id_fits_desk(sprint: Sprint) -> None:
+def test_min_height_detail_scrolls_to_evidence_and_long_id_fits_board(sprint: Sprint) -> None:
     long_id = "backend-auth-login-service-v2"
     _write_tasks(sprint, [_task_spec(long_id, "fix auth flow", "claude", "codex")])
     write_json(
@@ -545,7 +567,7 @@ def test_min_height_detail_scrolls_to_evidence_and_long_id_fits_desk(sprint: Spr
     snap = load_board(sprint)
     app = BoardApp(snap)
 
-    # 80x24 desk labels must not overflow into adjacent desk column
+    # The 80x24 view must include the assigned reviewer and fit long ids
     compact = render(app, 80, 24)
     assert all(width("".join(cell[0] for cell in row)) == 80 for row in compact.c)
     assert "Codex" in compact.plain()
@@ -649,3 +671,209 @@ def test_partial_warning_displayed_and_split_escape_buffered_and_long_goal(sprin
     assert rem2 == "" and app.detail is True and app.detail_scroll == 1
 
 
+
+
+def test_many_workers_subagents_retries_and_refresh(sprint: Sprint) -> None:
+    tasks = [_task_spec(f"T{i}", f"work {i}", f"cli-{i}", "codex") for i in range(14)]
+    _write_tasks(sprint, tasks)
+    _run_file(sprint, "T0-coder-1", harness="cli-0", stop="out-of-usage", started=1.0)
+    _run_file(sprint, "T0-coder-2", harness="other", ended=None, stop=None, started=time.time())
+    write_json(sprint.folder / "tasks-state.json", {"T0": {"state": "coding"}})
+    children = sprint.folder / "runs" / "T0-coder-2.children.jsonl"
+    children.write_text(
+        '{"id":"a","name":"parser","goal":"Inspect YAML","status":"running"}\n'
+        '{"id":"b","name":"parser","goal":"Review keys","status":"ended"}\n'
+    )
+    before = _tree_digest(sprint.folder)
+    app = BoardApp(load_board(sprint), loader=lambda: load_board(sprint))
+    assert len(app.team) == 31
+    assert app.team[0].worker.run == "T0-coder-2"
+    app.key("a")
+    app.key("j")
+    assert "Inspect YAML" in render(app, 80, 24).plain()
+    app.key("j")
+    assert "Review keys" in render(app, 64, 22).plain()
+    app.key("ENTER")
+    assert "T0-coder-2 → parser (b)" in render(app, 120, 40).plain()
+    app.key("ESC")
+    assert _tree_digest(sprint.folder) == before
+
+    _run_file(sprint, "T0-coder-2", harness="other", started=2.0)
+    app.key("r")
+    current = app.team[app.agent_index]
+    assert current.child and current.child.id == "b"
+    app.key("k")
+    assert "unknown" in render(app, 120, 36).plain()
+    app.key("a")
+    app.key("RIGHT")
+    for i in range(1, 14):
+        assert app.selected_id == f"T{i}"
+        assert f"work {i}" in render(app, 120, 36).plain()
+        app.key("j")
+    assert app.selected_id == "T0"
+    _write_tasks(sprint, [])
+    app.key("r")
+    assert not app.team and app.selected is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX live board")
+def test_live_stages_are_distinct_from_waiting(sprint: Sprint) -> None:
+    from brain.activity import activity
+
+    _run_file(sprint, "A-coder-1")
+    path = sprint.folder / "tasks-state.json"
+    write_json(path, {"A": {"state": "coding"}})
+    app = BoardApp(load_board(sprint), loader=lambda: load_board(sprint))
+    assert app.cards[0].status.label == "wait gate"
+    for phase, expected in (("gate", "testing"), ("merge", "merging")):
+        if phase == "merge":
+            write_json(path, {"A": {"state": "passed"}})
+        with activity(sprint, "A", phase):
+            app.reload()
+            assert app.cards[0].status.label == expected and app.cards[0].group == 1
+            assert expected in render(app, 120, 36).plain()
+    app.reload()
+    assert app.cards[0].status.label == "to merge" and app.cards[0].owner == "Brain"
+    write_json(path, {"A": {"state": "merged"}})
+    app.reload()
+    assert app.cards[0].status.label == "merged" and app.selected_id == "A"
+
+
+def test_regate_uses_planned_reviewer_and_retains_old_run(sprint: Sprint) -> None:
+    _run_file(sprint, "A-coder-1", started=1.0)
+    _run_file(sprint, "A-auditor-1", harness="cursor", started=2.0)
+    write_json(sprint.folder / "tasks-state.json", {"A": {"state": "coding"}})
+    write_json(sprint.folder / "gate/A.json", {"passed": True, "run": "A-coder-1"})
+    snap = load_board(sprint)
+    assert snap.tasks[0].owner == "Codex"
+    assert any(w.name == "Cursor" and w.run == "A-auditor-1" for w in snap.workers)
+    assert any(w.name == "Codex" and w.label == "next" for w in snap.workers)
+
+
+def test_agents_dump_and_blocked_filter(sprint: Sprint, capsys: pytest.CaptureFixture[str]) -> None:
+    _write_tasks(sprint, [
+        _task_spec("T1", "quoted commas", "claude", "codex"),
+        _task_spec("T2", "unsafe fields", "cursor", "claude"),
+    ])
+    _run_file(sprint, "T1-coder-1", harness="claude", started=time.time(), ended=None, stop=None)
+    _run_file(sprint, "T2-coder-1", harness="cursor")
+    write_json(sprint.folder / "tasks-state.json", {
+        "T1": {"state": "coding"}, "T2": {"state": "gate-failed"},
+    })
+    app = BoardApp(load_board(sprint))
+    screen = render(app, 120, 36)
+    assert all(
+        name in screen.plain()
+        for name in (
+            "Todo",
+            "In progress",
+            "Done",
+            "Coding",
+            "Gate",
+            "Review",
+            "Merge",
+            "Blocked 1",
+        )
+    )
+    x, y, *_ = next(hit for hit in screen.hit if hit[-1] == 5)
+    app.mouse((0, x, y), screen)
+    assert [task.id for task in app.cards] == ["T2"]
+    app.key("a")
+    assert {r.worker.task.id for r in app.team} == {"T2"}
+    app.key("ESC")
+    app.key("ESC")
+    assert len(app.cards) == 2
+    assert main(["board", "--agents", "--dump"], workspace=sprint.workspace) == 0
+    text = capsys.readouterr().out
+    assert "T1-coder-1" in text and "T2-coder-1" in text and "Worker run" in text
+    assert "\x1b" not in text and "▀" not in text
+
+
+def test_live_factory_selection_team_merges_and_read_only(sprint: Sprint) -> None:
+    _write_tasks(
+        sprint,
+        [
+            _task_spec("A", "Parse input", "claude", "codex"),
+            _task_spec("B", "Test input", "cursor", "claude"),
+            _task_spec("C", "Merge results", "codex", "cursor"),
+            _task_spec("D", "Already done", "codex", "claude"),
+            _task_spec("E", "Review input", "cursor", "codex"),
+        ],
+    )
+    states = {"A": "coding", "B": "gate-failed", "C": "passed", "D": "merged", "E": "auditing"}
+    path = sprint.folder / "tasks-state.json"
+    write_json(path, {k: {"state": v} for k, v in states.items()})
+    _run_file(sprint, "A-coder-1", harness="claude", ended=None, stop=None)
+    _run_file(sprint, "E-auditor-1", harness="codex", ended=None, stop=None)
+    (sprint.folder / "runs/A-coder-1.children.jsonl").write_text(
+        '{"id":"1","name":"Parser","goal":"Check formats","status":"running"}\n'
+    )
+    before = _tree_digest(sprint.folder)
+    app = BoardApp(load_board(sprint), loader=lambda: load_board(sprint))
+    s = render(app, 184, 46)
+    assert app.stats.history[-1] == (4, 1, 1)
+    assert app.stats.bins(1) == [0]
+    assert app.selected_id == "A"
+    assert all(
+        text in s.plain()
+        for text in (
+            "Task map",
+            "Agent floor",
+            "Merge activity",
+            "Kanban",
+            "Check formats",
+            "+1 sub",
+            "A · Coding",
+            "B · Blocked",
+            "E · Review",
+        )
+    )
+    # Select the child directly from the floor, then inspect its parent run.
+    hit = next(h for h in s.hit if h[-1] == app.team[1])
+    app.mouse((0, hit[0], hit[1]), s)
+    assert app.agents and app.team[app.agent_index].worker.run == "A-coder-1"
+    assert "Check formats" in render(app, 80, 24).plain()
+    app.key("a")
+    app.key("b")
+    assert app.selected_id == "B"
+    app.choose(5)
+    s = render(app, 184, 46)
+    c = next(t for t in app.tasks if t.id == "C")
+    x, y, *_ = next(h for h in s.hit if h[-1] == c and h[2:4] == (1, 1))
+    app.mouse((0, x, y), s)
+    assert app.selected_id == "C" and app.tab == 0 and not app.detail
+    assert _tree_digest(sprint.folder) == before
+
+    states["C"] = "merged"
+    write_json(path, {k: {"state": v} for k, v in states.items()})
+    before = _tree_digest(sprint.folder)
+    app.reload()
+    assert app.selected_id == "C" and app.selected and app.selected.column == 2
+    assert app.stats.bins(1) == [1] and app.stats.recent("C")
+    assert "2/5 merged" in render(app, 120, 36).plain()
+    assert "C · Merged" in render(app, 184, 46).plain()
+    assert _tree_digest(sprint.folder) == before
+
+
+def test_factory_switches_panels_and_supports_arbitrary_cli(sprint: Sprint) -> None:
+    _write_tasks(sprint, [_task_spec("T1", "复制新任务", "custom-agent", "codex")])
+    app = BoardApp(load_board(sprint))
+    for light in (False, True):
+        app.light = light
+        for cols, rows in ((64, 22), (80, 24), (109, 30), (110, 22), (184, 46)):
+            screen = render(app, cols, rows)
+            assert "custom-agent" in screen.plain() and "▀" in screen.plain()
+            assert "复制新任务" in screen.plain()
+            assert all(width("".join(c[0] for c in row)) == cols for row in screen.c)
+            if cols < 110:
+                assert "Tab kanban" in screen.plain()
+                process(app, screen, "\t")
+                other = render(app, cols, rows)
+                assert "Kanban" in other.plain() and "Tab floor" in other.plain()
+                process(app, other, "\t")
+            else:
+                assert "Kanban" in screen.plain()
+            app.key(" ")
+            assert "PAUSED" in render(app, cols, rows).plain()
+            app.key(" ")
+            assert "▀" not in render(app, cols, rows, live=False).plain()

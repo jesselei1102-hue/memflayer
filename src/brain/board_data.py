@@ -16,7 +16,9 @@ from typing import Any
 import yaml
 
 from brain import runner
-from brain.board_figures import KEY_TO_NAME, NAMES
+from brain.activity import current_activity
+from brain.board_children import ChildView, read_children
+from brain.board_figures import KEY_TO_NAME
 from brain.sprint import Sprint, SprintError, read_json, read_state, slug
 from brain.status import describe_stop
 
@@ -24,16 +26,6 @@ _CACHE_APART = frozenset({"claude-transcript", "antigravity-transcript"})
 
 # Strict task-ID allowlist matching brain.sprint._TASK_ID to prevent path traversal.
 _TASK_ID_RE = re.compile(r"^[A-Za-z0-9-]+$")
-
-# Priority when a harness is referenced by multiple tasks (higher wins the top desk).
-_JOB_PRIORITY: dict[str, int] = {
-    "code": 50,
-    "audit": 50,
-    "fail": 40,
-    "wait": 30,
-    "done": 10,
-    "idle": 0,
-}
 
 
 def display_harness(key: str | None) -> str:
@@ -47,7 +39,7 @@ def _safe_int(value: Any, default: int = 0) -> int:
         return default
     try:
         return int(value)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return default
 
 
@@ -56,7 +48,7 @@ def _safe_float(value: Any, default: float = 0.0) -> float:
         return default
     try:
         return float(value)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return default
 
 
@@ -66,7 +58,10 @@ def _run_alive(run: dict[str, Any]) -> bool:
         return False
     if sys.platform == "win32":
         return False
-    return runner.alive(run)
+    try:
+        return runner.alive(run)
+    except (OSError, OverflowError, TypeError, ValueError, KeyError, IndexError):
+        return False
 
 
 def _safe_describe_stop(run: dict[str, Any]) -> str:
@@ -75,7 +70,7 @@ def _safe_describe_stop(run: dict[str, Any]) -> str:
         return describe_stop(run)
     if sys.platform == "win32":
         return "unfinished (live check unavailable on Windows)" if not run.get("ended") else "ended"
-    return describe_stop(run)
+    return "working" if run.get("_live") else "lost (no end recorded)"
 
 
 def resolve_board_sprint(workspace: Path, topic: str | None = None) -> Sprint:
@@ -131,7 +126,7 @@ def resolve_board_sprint(workspace: Path, topic: str | None = None) -> Sprint:
 class TaskStatus:
     label: str
     step: int  # 0=coding, 1=gate, 2=auditing, 3=merging, 4=merged
-    job: str  # code | audit | wait | fail | idle | done
+    job: str  # code | audit | running | wait | fail | idle | done
     action: str
 
 
@@ -148,11 +143,9 @@ class TaskView:
     failures: int
     status: TaskStatus
     owner: str  # display harness name for active/assigned owner
-    owner_key: str  # lowercase harness key
     branch: str
     acceptance: tuple[str, ...]
     note: str
-    last_started: float
     runs: tuple[str, ...]
     coder_reply: str | None
     gate_summary: str | None
@@ -166,27 +159,40 @@ class TaskView:
     auditor_model: str | None = None
 
     @property
+    def lane(self) -> int:
+        return 0 if self.raw_state == "planned" else self.status.step + 1
+
+    @property
+    def column(self) -> int:
+        """Group detailed pipeline stages into Todo, In progress and Done."""
+        return 0 if self.lane == 0 else 2 if self.lane == 5 else 1
+
+    @property
     def group(self) -> int:
         return {
             "code": 1,
             "audit": 1,
+            "running": 1,
             "wait": 2,
-            "fail": 2,
+            "fail": 5,
             "idle": 3,
             "done": 4,
         }[self.status.job]
 
 
 @dataclass(frozen=True)
-class DeskView:
-    name: str  # "Claude", "Codex", "Cursor", "Antigravity"
-    key: str  # lowercase
-    task: TaskView | None
+class WorkerView:
+    """One assignment or one attempt, even if several workers share the same CLI."""
+
+    task: TaskView
+    role: str
+    name: str
+    model: str | None
+    run: str | None
     job: str
     label: str
-    extra: int  # additional active/pending tasks owned by this harness
-    run_count: int
     tokens: str
+    children: tuple[ChildView, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -195,7 +201,7 @@ class BoardSnapshot:
     branch: str
     folder: Path
     tasks: tuple[TaskView, ...]
-    desks: tuple[DeskView, ...]
+    workers: tuple[WorkerView, ...]
     hard_ids: tuple[str, ...]
     merged_count: int
     tokens_summary: str
@@ -273,7 +279,7 @@ class UsageCache:
                 return None, None
             try:
                 parsed[dst] = int(raw_val)
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, OverflowError):
                 return None, None
         # Normalize cache-apart sources (Claude/Antigravity) like traces.view._inputs().
         if usage.get("source") in _CACHE_APART:
@@ -367,7 +373,7 @@ def _safe_runs(sprint: Sprint) -> list[dict[str, Any]]:
     for path in runs_dir.glob("*.json"):
         data = read_json(path)
         if isinstance(data, dict) and data.get("run"):
-            found.append(data)
+            found.append({**data, "_live": _run_alive(data)})
     return sorted(found, key=lambda r: _safe_float(r.get("started"), default=0.0))
 
 
@@ -401,7 +407,8 @@ def _derive_task(
     sprint: Sprint,
     raw_task: dict[str, Any],
     state_map: dict[str, Any],
-    all_runs: list[dict[str, Any]],
+    mine: list[dict[str, Any]],
+    activity: str | None,
     wait_seen: set[str],
     sprint_models: dict[str, str],
 ) -> TaskView:
@@ -426,13 +433,13 @@ def _derive_task(
     raw_state = raw_state_val if isinstance(raw_state_val, str) and raw_state_val else "planned"
     failures = _safe_int(st_entry.get("failures"), default=0)
 
-    mine = [r for r in all_runs if str(r.get("task") or "") == tid]
     coders = [r for r in mine if r.get("role") == "coder"]
     auditors = [r for r in mine if r.get("role") == "auditor"]
     last_coder = coders[-1] if coders else None
-    last_auditor = auditors[-1] if auditors else None
+    # An audit of an earlier attempt cannot own a new handoff to review.
+    reviewing = raw_state not in ("planned", "coding", "gate-failed") and activity != "gate"
+    last_auditor = auditors[-1] if reviewing and auditors else None
     last_any = mine[-1] if mine else None
-    last_started = _safe_float(last_any.get("started")) if last_any else 0.0
 
     gate_raw = read_json(sprint.folder / "gate" / f"{tid}.json")
     gate_data = gate_raw if isinstance(gate_raw, dict) else None
@@ -451,9 +458,7 @@ def _derive_task(
         else planned_auditor_key
     )
     any_harness = (
-        str(last_any.get("harness") or planned_coder_key).lower()
-        if last_any
-        else planned_coder_key
+        str(last_any.get("harness") or planned_coder_key).lower() if last_any else planned_coder_key
     )
 
     gate_matches_latest_pass = (
@@ -466,16 +471,25 @@ def _derive_task(
     note = ""
     owner_key = coder_harness
 
-    if raw_state == "planned":
+    if activity == "gate":
+        status = TaskStatus("testing", 1, "running", "Wait for the local gate")
+        owner_key = "Local gate"
+    elif activity == "merge":
+        status = TaskStatus("merging", 3, "running", "Wait for the sprint merge")
+        owner_key = "Brain"
+    elif raw_state == "planned":
         status = TaskStatus("planned", 0, "idle", "Brain starts coder (after plan approval)")
         owner_key = planned_coder_key
     elif raw_state == "coding":
-        if last_coder is not None and _run_alive(last_coder):
+        if last_coder is not None and last_coder["_live"]:
             status = TaskStatus("coding", 0, "code", "Wait for coder")
             owner_key = coder_harness
         elif last_coder is not None and last_coder.get("ended") is None and sys.platform == "win32":
             status = TaskStatus("coding", 0, "wait", "Cannot probe PID on Windows; check status")
             owner_key = coder_harness
+        elif gate_matches_latest_pass:
+            status = TaskStatus("wait audit", 2, "wait", "Brain starts auditor")
+            owner_key = auditor_harness
         elif last_coder is not None and last_coder.get("stop") != "finished":
             desc = _safe_describe_stop(last_coder)
             owner_key = coder_harness
@@ -489,12 +503,9 @@ def _derive_task(
             else:
                 status = TaskStatus("coder err", 0, "fail", "Check coder output, restart or backup")
             note = desc
-        elif gate_matches_latest_pass:
-            status = TaskStatus("wait audit", 2, "wait", "Brain starts auditor")
-            owner_key = coder_harness
         elif last_coder is not None and last_coder.get("stop") == "finished":
             status = TaskStatus("wait gate", 1, "wait", "Brain runs wait or gate")
-            owner_key = coder_harness
+            owner_key = "Local gate"
         else:
             status = TaskStatus("coding", 0, "wait", "Check coder run status")
             owner_key = planned_coder_key
@@ -502,7 +513,7 @@ def _derive_task(
         if gate_matches_latest_pass:
             # gate.gate() records a passing rerun without resetting an existing gate-failed state.
             status = TaskStatus("wait audit", 2, "wait", "Brain starts auditor")
-            owner_key = coder_harness
+            owner_key = auditor_harness
             note = "Gate rerun passed (tasks-state still gate-failed)"
         else:
             status = TaskStatus(
@@ -521,7 +532,7 @@ def _derive_task(
             step = str(gate_data.get("step") or "test") if gate_data else "gate"
             note = _last_error_line(tail) or f"Local gate failed ({step})"
     elif raw_state == "auditing":
-        if last_auditor is not None and _run_alive(last_auditor):
+        if last_auditor is not None and last_auditor["_live"]:
             status = TaskStatus("auditing", 2, "audit", "Wait for audit verdict")
             owner_key = auditor_harness
         elif (
@@ -557,7 +568,7 @@ def _derive_task(
         )
     elif raw_state == "passed":
         status = TaskStatus("to merge", 3, "wait", "Brain runs merge")
-        owner_key = auditor_harness
+        owner_key = "Brain"
     elif raw_state == "conflict":
         status = TaskStatus(
             "conflict", 3, "fail", "Brain reads result, sends coder back with --note"
@@ -574,7 +585,7 @@ def _derive_task(
         status = TaskStatus(
             "hard case", hard_step, "fail", "Brain handles directly or asks operator"
         )
-        owner_key = any_harness
+        owner_key = "Brain"
         if failures >= 2:
             note = f"{failures} failures (hard reason not recorded)"
         else:
@@ -663,11 +674,9 @@ def _derive_task(
         failures=failures,
         status=status,
         owner=display_harness(owner_key),
-        owner_key=owner_key,
         branch=sprint.task_branch(tid),
         acceptance=acceptance,
         note=note,
-        last_started=last_started,
         runs=tuple(_format_run_line(r) for r in mine),
         coder_reply=coder_reply,
         gate_summary=gate_summary,
@@ -686,62 +695,70 @@ def _derive_task(
     )
 
 
-def _format_tokens(
-    harness_runs: list[dict[str, Any]],
+def _workers(
+    sprint: Sprint,
+    task: TaskView,
+    runs: list[dict[str, Any]],
     usage: dict[str, dict[str, int]],
-) -> str:
-    counted = [usage[str(r["run"])] for r in harness_runs if str(r.get("run")) in usage]
-    if not counted:
-        return "tokens unavailable"
-    in_tok = sum(c["in"] for c in counted)
-    cached = sum(c["cached"] for c in counted)
-    out_tok = sum(c["out"] for c in counted)
-    if cached:
-        return f"{in_tok} in (+{cached} cached), {out_tok} out"
-    return f"{in_tok} in, {out_tok} out"
-
-
-def _build_desks(
-    tasks: tuple[TaskView, ...],
-    all_runs: list[dict[str, Any]],
-    usage: dict[str, dict[str, int]],
-) -> tuple[DeskView, ...]:
-    all_merged = bool(tasks) and all(t.raw_state == "merged" for t in tasks)
-    runs_by_harness: dict[str, list[dict[str, Any]]] = {}
-    for run in all_runs:
-        key = str(run.get("harness") or "").lower()
-        runs_by_harness.setdefault(key, []).append(run)
-
-    desks: list[DeskView] = []
-    for name in NAMES:
-        key = name.lower()
-        owned = [t for t in tasks if t.owner_key == key]
-        active_owned = [t for t in owned if t.status.job in ("code", "audit", "fail", "wait")]
-        done_owned = [t for t in owned if t.status.job == "done"] if all_merged else []
-        candidates = active_owned if active_owned else done_owned
-
-        chosen: TaskView | None = None
-        if candidates:
-            chosen = max(
-                candidates,
-                key=lambda t: (_JOB_PRIORITY[t.status.job], t.last_started, t.id),
-            )
-        h_runs = runs_by_harness.get(key, [])
-        tok_text = _format_tokens(h_runs, usage) if h_runs else "tokens unavailable"
-        extra = max(0, len(active_owned) - 1) if chosen in active_owned else 0
-        desks.append(
-            DeskView(
-                name=name,
-                key=key,
-                task=chosen,
-                job=chosen.status.job if chosen else "idle",
-                label=chosen.status.label if chosen else "idle",
-                extra=extra,
-                run_count=len(h_runs),
-                tokens=tok_text,
+) -> list[WorkerView]:
+    workers = []
+    for run in runs:
+        rid = str(run["run"])
+        role = str(run.get("role") or "worker")
+        if run["_live"]:
+            job = "audit" if role == "auditor" else "code"
+        elif sys.platform == "win32" and not run.get("ended"):
+            job = "wait"
+        else:
+            job = "done" if run.get("stop") == "finished" else "fail"
+        label = {"code": "coding", "audit": "reviewing"}.get(job) or _safe_describe_stop(run)
+        workers.append(
+            WorkerView(
+                task,
+                role,
+                display_harness(str(run.get("harness") or "")),
+                str(run.get("model") or "") or None,
+                rid,
+                job,
+                label,
+                _summarize_tokens([run], usage),
+                read_children(sprint, rid),
             )
         )
-    return tuple(desks)
+
+    # Distinguish assignments that have not started from previously completed attempts.
+    if not runs and task.lane <= 1 and task.coder != "not recorded":
+        workers.append(
+            WorkerView(
+                task,
+                "coder",
+                task.coder,
+                task.coder_model,
+                None,
+                "idle",
+                "assigned",
+                "",
+            )
+        )
+    if task.auditor != "not recorded" and (
+        task.lane < 3
+        or task.status.label == "wait audit"
+        or (task.raw_state == "auditing" and not any(w.role == "auditor" for w in workers))
+    ):
+        label = "next" if task.status.label == "wait audit" else "assigned"
+        workers.append(
+            WorkerView(
+                task,
+                "auditor",
+                task.auditor,
+                task.auditor_model,
+                None,
+                "idle",
+                label,
+                "",
+            )
+        )
+    return workers
 
 
 def _summarize_tokens(
@@ -756,6 +773,21 @@ def _summarize_tokens(
     return f"{in_tok} in / {out_tok} out"
 
 
+def _worker_order(worker: WorkerView) -> int:
+    """Keep live runs and their children ahead of queued work and history."""
+    if worker.job in ("code", "audit"):
+        return 0
+    if worker.label == "next":
+        return 1
+    if worker.job == "fail":
+        return 2
+    if not worker.run and worker.role == "coder":
+        return 3
+    if worker.children:
+        return 4
+    return 5 if worker.run else 6
+
+
 def load_board(sprint: Sprint, *, cache: UsageCache | None = None) -> BoardSnapshot:
     """Build a complete read-only board snapshot for `sprint`."""
     raw_tasks, sprint_models, warning = _safe_tasks_yaml(sprint)
@@ -764,11 +796,28 @@ def load_board(sprint: Sprint, *, cache: UsageCache | None = None) -> BoardSnaps
     wait_seen = _safe_wait_seen(sprint)
     usage = (cache or UsageCache()).usage_for(sprint)
 
+    activity = current_activity(sprint)
+    runs_by_task: dict[str, list[dict[str, Any]]] = {}
+    for run in all_runs:
+        runs_by_task.setdefault(str(run.get("task")), []).append(run)
     tasks = tuple(
-        _derive_task(sprint, item, state_map, all_runs, wait_seen, sprint_models)
+        _derive_task(
+            sprint,
+            item,
+            state_map,
+            runs_by_task.get(item["id"], []),
+            activity[1] if activity and activity[0] == item["id"] else None,
+            wait_seen,
+            sprint_models,
+        )
         for item in raw_tasks
     )
-    desks = _build_desks(tasks, all_runs, usage)
+    workers = [
+        worker
+        for task in tasks
+        for worker in _workers(sprint, task, runs_by_task.get(task.id, []), usage)
+    ]
+    workers.sort(key=_worker_order)
     hard_ids = tuple(t.id for t in tasks if t.raw_state == "hard")
     merged_count = sum(1 for t in tasks if t.raw_state == "merged")
 
@@ -777,7 +826,7 @@ def load_board(sprint: Sprint, *, cache: UsageCache | None = None) -> BoardSnaps
         branch=sprint.branch,
         folder=sprint.folder,
         tasks=tasks,
-        desks=desks,
+        workers=tuple(workers),
         hard_ids=hard_ids,
         merged_count=merged_count,
         tokens_summary=_summarize_tokens(all_runs, usage),

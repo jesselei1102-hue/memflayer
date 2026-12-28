@@ -12,61 +12,94 @@ _ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)
 class Palette(TypedDict):
     light: bool
     bg: str
+    right: str
+    line: str
     text: str
     dim: str
     faint: str
-    line: str
-    scene: str
-    edge: str
-    shadow: str
+    card: str
+    tile: str
     focus: str
     accent: str
+    spark: str
+    edge: str
+    idle: str
     code: str
     audit: str
+    running: str
+    merge: str
     wait: str
-    fail: str
     done: str
-    idle: str
+    fail: str
+    claude: str
+    codex: str
+    cursor: str
+    antigravity: str
+    grid: str
+    recent: str
+    shadow: str
 
 
 DARK: Palette = {
     "light": False,
-    "bg": "131414",
-    "text": "f5f4ef",
-    "dim": "aaaca8",
-    "faint": "8a8e89",
-    "line": "353836",
-    "scene": "474b47",
-    "edge": "60645f",
-    "shadow": "383c38",
-    "focus": "292f24",
-    "accent": "ccf78b",
-    "code": "ccf78b",
-    "audit": "89e1d0",
-    "wait": "f4c26e",
-    "fail": "ff887a",
-    "done": "92bea2",
-    "idle": "a1a5a1",
+    "bg": "101113",
+    "right": "141519",
+    "line": "2b2d33",
+    "text": "f1f2f5",
+    "dim": "a6aab4",
+    "faint": "9196a4",
+    "card": "1e2026",
+    "tile": "1a1b1f",
+    "focus": "253455",
+    "accent": "74aaff",
+    "spark": "558ff1",
+    "edge": "535968",
+    "idle": "9399a8",
+    "code": "669fff",
+    "audit": "ffc06b",
+    "running": "62d8bf",
+    "merge": "f99068",
+    "wait": "f3c780",
+    "done": "ad9cff",
+    "fail": "ff7978",
+    "claude": "f39776",
+    "codex": "85cbff",
+    "cursor": "d2d8e4",
+    "antigravity": "b59afd",
+    "grid": "4b648c",
+    "recent": "28243c",
+    "shadow": "303442",
 }
 
 LIGHT: Palette = {
     "light": True,
-    "bg": "f8f7f1",
-    "text": "23261e",
-    "dim": "50594e",
-    "faint": "686e64",
-    "line": "ced1c7",
-    "scene": "c9ccc0",
-    "edge": "979f94",
-    "shadow": "c5c9bf",
-    "focus": "e2eece",
-    "accent": "486609",
-    "code": "496a01",
-    "audit": "04705e",
-    "wait": "925604",
-    "fail": "bc3930",
-    "done": "377452",
-    "idle": "62665f",
+    "bg": "f9fafc",
+    "right": "f2f4f9",
+    "line": "d7dce6",
+    "text": "192234",
+    "dim": "44546a",
+    "faint": "5f697c",
+    "card": "ffffff",
+    "tile": "edf1f8",
+    "focus": "dceaff",
+    "accent": "1855ae",
+    "spark": "467ad4",
+    "edge": "aeb8cc",
+    "idle": "586681",
+    "code": "1f5ab4",
+    "audit": "915303",
+    "running": "026a59",
+    "merge": "aa451f",
+    "wait": "865005",
+    "done": "664ca7",
+    "fail": "af2824",
+    "claude": "aa4320",
+    "codex": "205572",
+    "cursor": "35435b",
+    "antigravity": "64529a",
+    "grid": "95acce",
+    "recent": "e9e6fc",
+    "shadow": "c8d4e5",
 }
 
 Cell = tuple[str, str, str, bool]

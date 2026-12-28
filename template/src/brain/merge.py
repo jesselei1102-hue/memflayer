@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Literal
 
 from brain import git
+from brain.activity import activity
 from brain.sprint import (
     Sprint,
     add_failure,
@@ -51,8 +52,9 @@ def merge(sprint: Sprint, task_id: str) -> tuple[Literal["merged", "conflict"], 
     if git.run_git(tree, "status", "--porcelain"):
         raise MergeRefusedError(f"{tree} has uncommitted changes; clean it before merging")
     try:
-        git.run_git(tree, "merge", "--no-ff", "--no-edit", "-m",
-                    f"brain: merge task {task_id} ({sprint.topic})", head)
+        with activity(sprint, task_id, "merge"):
+            git.run_git(tree, "merge", "--no-ff", "--no-edit", "-m",
+                        f"brain: merge task {task_id} ({sprint.topic})", head)
     except git.GitError as error:
         conflicted = git.run_git(tree, "diff", "--name-only", "--diff-filter=U", check=False)
         git.run_git(tree, "merge", "--abort", check=False)

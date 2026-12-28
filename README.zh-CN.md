@@ -142,10 +142,19 @@ memflayer setup ~/my-workspace --harness claude --goal "它是用来做什么的
 一个工作区里配置了不止一个 agent 时，可以让其中一个带着其他 agent 跑一个 sprint。在 Claude Code 里说 `/brain`，或在任何 agent 里说"开始 brain 模式"，再描述要做的事。
 
 <p align="center">
-  <img src="docs/assets/brain-board.gif" width="860" alt="Brain 模式看板：Claude、Codex、Cursor 和 Antigravity 的像素小人在任务列表上方写代码、审核、等待和庆祝">
+  <img src="docs/assets/brain-board.gif" width="860" alt="终端里的软件工厂，展示任务矩阵、像素工位、看板和 agent 分工">
 </p>
 
-用 `./mem brain board` 实时查看 sprint（图中是演示任务）：每个小人演的就是对应 agent 正在做的事。
+在另一个终端运行 `./mem brain board`，默认只读查看最近的 sprint。窗口宽度达到 110 列时，左侧显示任务矩阵和像素工位，右侧按 **待办 → 进行中 → 已完成** 分栏。窗口更窄时，按 **Tab** 在两个面板间切换。上图使用演示任务。
+
+- 用 **← →** 换列，**↑ ↓** 选任务，**b** 跳到受阻任务，**f** 切换筛选条件，**Enter** 查看验收条件、运行记录和失败原因。
+- 每张卡片都标明负责人和阶段。等待检查、正在审核、等待合并和正在合并分别显示。点击卡片或矩阵中的方块，像素工位就会跟着切换。
+- 按 **a** 或运行 `./mem brain board --agents` 查看分工树。同一个 agent 的不同任务和重试分别显示，子 agent 挂在发起它的那次运行下面。
+- 按 **空格** 暂停画面和自动刷新，**r** 手动刷新，**?** 看帮助，**q** 退出。加 `--sprint <主题>` 查看指定 sprint，加 `--dump` 输出一帧纯文本。
+
+筛选卡片时，汇总数字和任务矩阵仍覆盖整个 sprint。子 agent 数量包含已结束的记录。三分钟趋势图只统计看板打开后观察到的从进行中转为已合并的任务，累计合并数也包含之前的合并。
+
+子 agent 信息来自 worker 的 hook。sprint 在 `_sprint/runs/<run>.children.jsonl` 里记录收到的子 agent ID、名称、状态和任务描述首行。没有上报的信息会留空。旧 sprint 仍可查看已有的任务和运行记录。
 
 1. **计划。** 你正在对话的这个 agent 就是 brain，它写出计划和任务清单。每个任务都有在写代码之前就定好的验收标准、一个 coder、一个由另一个 agent 担任的 auditor，以及一个备用 agent。你说"可以"之前，什么都不会运行。
 2. **编码。** 每个 coder 在后台工作，用你仓库旁边属于它自己的文件夹（`<仓库>.brain/<agent>-coder`），在自己的分支上。

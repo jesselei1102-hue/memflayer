@@ -17,7 +17,7 @@ from pathlib import Path
 
 from brain import POINTER, git
 from brain.roster import wired
-from brain.sprint import Sprint
+from brain.sprint import Sprint, read_json, write_json
 
 _EXCLUDE_HEAD = "# memflayer brain mode: worker-folder wiring (safe to remove after a sprint)"
 _CURSOR_CLI = {"permissions": {"deny": ["Shell(git push)"]}}
@@ -87,6 +87,60 @@ def _place_codex_hooks(sprint: Sprint, folder: Path) -> None:
     _exclude(sprint.target, [".codex/hooks.json"])
 
 
+def _refresh_claude_children(main: Path, folder: Path) -> None:
+    """Add only missing child events for the worker's existing memflayer hook."""
+    name = ".claude/settings.json"
+    script = ".claude/hooks/write-trace.py"
+    source, target = main / name, folder / name
+    for path in (source, target, folder / script):
+        if not path.is_file() or path.resolve() != path:
+            return
+    old, new = read_json(target), read_json(source)
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return
+    local, updated = old.get("hooks"), new.get("hooks")
+    if not isinstance(local, dict) or not isinstance(updated, dict):
+        return
+    if not all(isinstance(groups, list) for hooks in (local, updated) for groups in hooks.values()):
+        return
+
+    # Never introduce a new command or copy unrelated settings from the main workspace.
+    for stop in local.get("Stop", []):
+        if not isinstance(stop, dict) or stop not in updated.get("Stop", []):
+            continue
+        entries = stop.get("hooks")
+        if not isinstance(entries, list) or len(entries) != 1 or not isinstance(entries[0], dict):
+            continue
+        command = entries[0].get("command")
+        if isinstance(command, str) and script in command and entries[0].get("type") == "command":
+            break
+    else:
+        return
+
+    changed = False
+    for event in ("SubagentStart", "SubagentStop", "PostToolUse"):
+        group: dict[str, object] = {"hooks": entries}
+        if event == "PostToolUse":
+            group["matcher"] = "^(Agent|Task)$"
+        if group not in updated.get(event, []):
+            continue
+        # A locally adjusted timeout still runs the same command.
+        registered = any(
+            isinstance(g, dict) and g.get("matcher") == group.get("matcher")
+            and isinstance(g.get("hooks"), list)
+            and any(isinstance(h, dict) and h.get("command") == command for h in g["hooks"])
+            for g in local.get(event, [])
+        )
+        if not registered:
+            local.setdefault(event, []).append(group)
+            changed = True
+    if not changed or git.run_git(folder, "status", "--porcelain", "--", name):
+        return  # Keep a worker's visible edits, including untracked settings.
+    if git.run_git(folder, "ls-files", "--", name):
+        git.run_git(folder, "update-index", "--skip-worktree", "--", name)
+    write_json(target, old)
+
+
 def _hide_wiring(folder: Path) -> None:
     """Hide every change the wiring made, so the folder's status is clean."""
     status = git.run_git(folder, "status", "--porcelain", "--untracked-files=all", "-z")
@@ -104,11 +158,16 @@ def _hide_wiring(folder: Path) -> None:
 def prepare_folder(sprint: Sprint, harness: str, role: str = "coder") -> Path:
     """The worker folder for `harness` in `role`, made and wired once.
 
-    Reusing it refreshes the pointer.
+    Reusing it refreshes the pointer and picks up new Claude child hooks.
     """
     folder = sprint.brain_root / f"{harness}-{role}"
     pointer = folder / POINTER
     if folder.exists():
+        if harness == "claude":
+            if folder.is_symlink() or pointer.is_symlink():
+                raise FolderBusyError(f"cannot refresh linked Claude worker at {folder}")
+            if pointer.is_file():
+                _refresh_claude_children(sprint.workspace, folder)
         pointer.write_text(f"{sprint.workspace}\n", encoding="utf-8")
         if harness == "codex":
             _place_codex_hooks(sprint, folder)
